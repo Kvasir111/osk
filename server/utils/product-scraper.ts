@@ -4,6 +4,7 @@ import { captureUrl } from '../../shared/capture'
 import { attributes, decode, extractProductImage, fetchProductPage } from './product-images'
 import { ProductPageError, productPageFailure } from './product-page-errors'
 import { storeProductNodes } from './store-product-data'
+import { amazonProductId, amazonProductNode } from './amazon-product-data'
 
 type Node = Record<string, any>
 const text = (value: unknown, limit = 200) => typeof value === 'string' ? decode(value.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim().slice(0, limit) : ''
@@ -19,11 +20,20 @@ function sameListing(a: string, b: string) {
   for (const url of [first, second]) for (const key of [...url.searchParams.keys()]) if (/^(utm_|ref$|tag$|fbclid$|gclid$)/i.test(key)) url.searchParams.delete(key)
   // Rogue's group links use uppercase SKUs; its selected-page canonical metadata lowercases them.
   for (const url of [first, second]) if (/^(?:www\.)?roguefitness\.com$/.test(url.hostname) && url.searchParams.has('sku')) url.searchParams.set('sku', url.searchParams.get('sku')!.toLowerCase())
+  const amazon=amazonProductId(first.href)
+  if(amazon && amazon===amazonProductId(second.href)) {
+    for(const url of [first,second]) {
+      url.hostname='www.amazon.com';url.pathname=`/dp/${amazon}`
+      for(const key of ['th','psc','ref','ref_'])url.searchParams.delete(key)
+    }
+  }
   first.searchParams.sort(); second.searchParams.sort()
   return first.href.replace(/\/$/, '') === second.href.replace(/\/$/, '')
 }
 function samePage(a: string, b: string) {
   const first = new URL(a), second = new URL(b)
+  const amazon=amazonProductId(a)
+  if(amazon && amazon===amazonProductId(b))return true
   return first.origin === second.origin && first.pathname.replace(/\/$/, '') === second.pathname.replace(/\/$/, '')
 }
 function confirmsListing(node: Node, pageUrl: string) {
@@ -76,7 +86,8 @@ export function parseProductPage(html: string, pageUrl: string, expected?: Produ
     if (attributes(script[1] || '').type?.toLowerCase() !== 'application/ld+json') continue
     try { walk(JSON.parse(script[2]!)) } catch { /* Malformed publisher metadata is optional. */ }
   }
-  const embedded = storeProductNodes(html, pageUrl, meta, attributes)
+  const amazon=amazonProductNode(html,pageUrl,attributes,decode)
+  const embedded = amazon ? [amazon] : storeProductNodes(html, pageUrl, meta, attributes)
   if (embedded.length > 1) throw new ProductPageError('ambiguous')
   // Publisher variant data is more specific than a generic product/OG price. Do not
   // combine independent metadata trees, which can introduce duplicate/contradictory variants.

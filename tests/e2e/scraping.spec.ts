@@ -246,3 +246,22 @@ test('tracking repair compares variants and changes an existing item only after 
   expect(patches[0]).toMatchObject({name:'Ceramic mug',variant:'Red',category:'Home',image_mode:'custom',image_url:item.image_url,msrp_cents:2500,offers:[{url:red,price_cents:2100}]})
   expect(patches[0].notes).toContain('For the kitchen');expect(patches[0].notes).not.toContain(old)
 })
+
+
+test('tracking repair exposes a blocked Amazon reason and keeps manual editing available',async({page})=>{
+ const state=await setup(page),now=new Date().toISOString()
+ const amazon='https://www.amazon.com/dp/B0DVC217X9?th=1'
+ state.items.push({id:'item',list_id:listId,name:'Gorilla Mode Nitric',variant:'Sour Gummy Worms',category:'Health',notes:`Product link: ${amazon}`,msrp_cents:null,msrp_source_url:null,offers:[],refresh_status:'never',checked_at:null,last_attempt_at:null,created_at:now})
+ await page.route('**/api/capture',route=>route.fulfill({json:{summary:'No details',checked_at:now,sources:[],products:[],warnings:['Some saved listings could not be verified. Previous prices are kept when a check fails.'],retailer_checks:[{retailer:'www.amazon.com',url:amazon,note:'The store blocked automated access (HTTP 401/403 or a bot-check page). Keep the price manual or try another store link.'}]}}))
+ await page.setViewportSize({width:390,height:844})
+ await page.goto('/')
+ await page.getByRole('button',{name:'Gorilla Mode Nitric',exact:true}).click()
+ await page.getByRole('button',{name:'Fix price tracking',exact:true}).click()
+ await page.getByRole('button',{name:'Compare listing',exact:true}).click()
+ await expect(page.getByRole('dialog')).toContainText('The store blocked automated access')
+ await expect(page.getByRole('button',{name:'Edit item manually',exact:true})).toBeEnabled()
+ await page.getByRole('button',{name:'Edit item manually',exact:true}).click()
+ await expect(page.getByLabel('Product name',{exact:true})).toHaveValue('Gorilla Mode Nitric')
+ await expect(page.getByLabel('Exact variant',{exact:true})).toHaveValue('Sour Gummy Worms')
+ expect(state.writes).toHaveLength(0)
+})
