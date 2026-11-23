@@ -28,6 +28,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../supabase/wishlist-usability.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../supabase/tracking-alerts.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../supabase/home-depot-checks.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../supabase/amazon-checks.sql', import.meta.url), 'utf8'))
   await db.exec(`insert into auth.users values ('${owner}'),('${editor}'),('${viewer}'),('${outsider}');
     insert into public.wish_lists(id,owner_id,name) values('${list}','${owner}','Christmas');
     insert into public.list_members values('${list}','${editor}','editor'),('${list}','${viewer}','viewer');
@@ -86,7 +87,7 @@ describe('Database isolation with real Postgres RLS', () => {
   })
   it('enables RLS on every application table', async () => {
     const result = await db.query<{ relrowsecurity: boolean }>("select relrowsecurity from pg_class join pg_namespace n on n.oid=relnamespace where n.nspname='public' and relkind='r'")
-    expect(result.rows).toHaveLength(19)
+    expect(result.rows).toHaveLength(20)
     expect(result.rows.every(row => row.relrowsecurity)).toBe(true)
   })
   it('lets owners create with RETURNING, read, update, and delete their lists', async () => {
@@ -540,5 +541,27 @@ describe('Home Depot free-tier reservations', () => {
     expect(await reserve('333882213')).toBeNull()
     expect((await db.query('select requests from public.home_depot_usage')).rows).toEqual([{requests:2}])
     expect((await reserve('333882212')).job.id).toBe(first.job.id)
+  })
+})
+
+
+describe('Shared Amazon and Home Depot allowance',()=>{
+  it('keeps Amazon snapshots and reservations inaccessible to all browser roles',async()=>{
+    for(const role of ['anon','authenticated']) {
+      await asUser(outsider,role)
+      await denied('select * from public.amazon_price_checks')
+      await denied("select public.reserve_amazon_price_check('B0DXTY4XW2','55437',3000)")
+    }
+  })
+  it('shares one monthly counter, caches once per ASIN/ZIP/day and stops both stores at the cap',async()=>{
+    await asUser(owner,'service_role')
+    const amazon=async(asin:string)=>(await db.query<{job:any}>("select public.reserve_amazon_price_check($1,'55437',2) as job",[asin])).rows[0]!.job
+    const first=await amazon('B0DXTY4XW2')
+    expect(first.start).toBe(true)
+    expect((await amazon('B0DXTY4XW2')).start).toBe(false)
+    expect((await db.query<{job:any}>("select public.reserve_home_depot_check('333882212','55437',2) as job")).rows[0]!.job.start).toBe(true)
+    expect(await amazon('B0G7M6Q1KN')).toBeNull()
+    expect((await db.query<{job:any}>("select public.reserve_home_depot_check('333882213','55437',2) as job")).rows[0]!.job).toBeNull()
+    expect((await db.query('select requests from public.home_depot_usage')).rows).toEqual([{requests:2}])
   })
 })

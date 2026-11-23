@@ -119,7 +119,7 @@ test('background price refresh acknowledges queued work without claiming prices 
  await page.goto('/tracking')
  await page.getByRole('button',{name:'Select failed checks',exact:true}).click()
  await page.getByRole('button',{name:'Retry selected checks',exact:true}).click()
- await expect(page.locator('.tracking-row').first()).toContainText('Home Depot check queued. Reload in a few minutes for the result.')
+ await expect(page.locator('.tracking-row').first()).toContainText('Store price check queued. Reload in a few minutes for the result.')
  await expect(page.locator('.tracking-row').first()).toContainText('$45')
  await expect(page.getByRole('button',{name:'Retry selected checks',exact:true})).toBeEnabled()
 })

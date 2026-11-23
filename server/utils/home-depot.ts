@@ -3,9 +3,9 @@ import type { Offer, SearchResult, WishItem } from '../../shared/types'
 import { trackingLinks } from '../../shared/tracking'
 import { identityMatches, priceCents } from './product-scraper'
 
-export class HomeDepotCheckError extends Error {}
+import { brightDataObservation, RetailCheckError as HomeDepotCheckError } from './brightdata-check'
+export { RetailCheckError as HomeDepotCheckError } from './brightdata-check'
 
-const api = 'https://api.brightdata.com/datasets/v3/'
 const dataset = 'gd_lmusivh019i7g97q2n'
 export function homeDepotId(value: string): string | null {
   try {
@@ -42,53 +42,10 @@ export function homeDepotOffer(record: any, url: string, item: WishItem, zipcode
 export async function checkHomeDepot(db: SupabaseClient, item: WishItem, url: string): Promise<SearchResult> {
   if (!homeDepotEnabled()) throw new HomeDepotCheckError('Home Depot background checks are disabled.')
   const zipcode = process.env.HOME_DEPOT_ZIPCODE!
-  const configured = Number(process.env.BRIGHTDATA_MONTHLY_LIMIT || 3000)
-  const limit = Number.isInteger(configured) && configured > 0 ? Math.min(configured,4000) : 0
-  const { data: reservation, error } = await db.rpc('reserve_home_depot_check', { product: homeDepotId(url), zip: zipcode, monthly_limit: limit })
-  if (error) throw new HomeDepotCheckError('Home Depot usage protection is unavailable. Apply home-depot-checks.sql before enabling checks.')
-  if (!reservation) throw new HomeDepotCheckError('Home Depot monthly check allowance reached. Previous prices were kept.')
-  const job = reservation.job
-  const signal = AbortSignal.timeout(300000)
-  async function request(path: string, body?: unknown) {
-    const response = await fetch(api + path, { method: body ? 'POST' : 'GET', redirect:'error',
-      headers: { Authorization: `Bearer ${process.env.BRIGHTDATA_API_KEY}`, 'Content-Type':'application/json' },
-      ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.any([signal,AbortSignal.timeout(20000)]) })
-    if (!response.ok) throw new HomeDepotCheckError('Home Depot provider is unavailable or its free allowance is exhausted. Previous prices were kept.')
-    const reader=response.body?.getReader(); if(!reader) throw new HomeDepotCheckError('Empty Home Depot response')
-    const chunks:Uint8Array[]=[];let size=0
-    try { for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2*1024*1024)throw new HomeDepotCheckError('Home Depot response was too large');chunks.push(value)} }
-    finally {await reader.cancel().catch(()=>{})}
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
-  }
-  if (!job.result) {
-    if (reservation.start) {
-      const triggered = await request(`trigger?dataset_id=${dataset}`, { input:[{url,zipcode,all_variations:false}], limit_per_input:1 })
-      if (!/^sd_[a-zA-Z0-9]+$/.test(triggered.snapshot_id || '')) throw new HomeDepotCheckError('Home Depot did not accept the check.')
-      const saved = await db.from('home_depot_checks').update({snapshot_id:triggered.snapshot_id}).eq('id',job.id)
-      if (saved.error) throw new HomeDepotCheckError('Could not save the Home Depot check. No new lookup will be started today.')
-      job.snapshot_id=triggered.snapshot_id
-    }
-    if (!/^sd_[a-zA-Z0-9]+$/.test(job.snapshot_id || '')) throw new HomeDepotCheckError('A Home Depot lookup is already starting or could not be confirmed. Retry later; no duplicate lookup was started.')
-    for (;;) {
-      const progress=await request(`progress/${job.snapshot_id}`)
-      if(progress.status==='ready')break
-      if(!['running','starting'].includes(progress.status))throw new HomeDepotCheckError('Home Depot could not finish this check. Previous prices were kept.')
-      await new Promise<void>((resolve,reject)=>{
-        const aborted=()=>{clearTimeout(timer);reject(new HomeDepotCheckError('Home Depot check timed out. Retry to resume the saved lookup.'))}
-        const timer=setTimeout(()=>{signal.removeEventListener('abort',aborted);resolve()},5000)
-        signal.addEventListener('abort',aborted,{once:true});if(signal.aborted)aborted()
-      })
-    }
-    const records=await request(`snapshot/${job.snapshot_id}?format=json`)
-    if(!Array.isArray(records)||records.length!==1)throw new HomeDepotCheckError('Home Depot did not return one exact product.')
-    // Validate before caching. Never turn an error record into verified history.
-    homeDepotOffer(records[0],url,item,zipcode)
-    // Keep only pricing/identity evidence, not public reviews or unrelated data.
-    job.result=Object.fromEntries(['product_id','url','product_name','manufacturer','variation','final_price','initial_price','currency','zipcode','in_stock','add_to_cart','discontinued','promotion_fulltext','store_name','seller_url'].filter(key=>records[0][key]!==undefined).map(key=>[key,records[0][key]]))
-    job.checked_at=new Date().toISOString()
-    const saved=await db.from('home_depot_checks').update({result:job.result,checked_at:job.checked_at}).eq('id',job.id)
-    if(saved.error)throw new HomeDepotCheckError('Could not save the Home Depot observation.')
-  }
+  const observation=await brightDataObservation(db,{label:'Home Depot',migration:'home-depot-checks.sql',rpc:'reserve_home_depot_check',table:'home_depot_checks',
+    product:homeDepotId(url),zipcode,dataset,input:{url,zipcode,all_variations:false},validate:record=>homeDepotOffer(record,url,item,zipcode),
+    fields:['product_id','url','product_name','manufacturer','variation','final_price','initial_price','currency','zipcode','in_stock','add_to_cart','discontinued','promotion_fulltext','store_name','seller_url']})
+  const job={result:observation.record,checked_at:observation.checked_at}
   const offer=homeDepotOffer(job.result,url,item,zipcode)
   return {products:[{...item,offers:[offer]}],sources:[{title:job.result.product_name,url}],checked_at:job.checked_at,
     summary:'Home Depot product price checked.',warnings:[],retailer_checks:[]}

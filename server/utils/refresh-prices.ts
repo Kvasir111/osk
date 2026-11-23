@@ -8,6 +8,9 @@ import { aiResearchEnabled } from './research-mode'
 import { scrapeProducts, savedProductUrls } from './product-scraper'
 import { ProductPageError } from './product-page-errors'
 import { checkHomeDepot, homeDepotEnabled, homeDepotLink, HomeDepotCheckError } from './home-depot'
+import { amazonEnabled,amazonLink,checkAmazon } from './amazon-prices'
+import { amazonProductId } from './amazon-product-data'
+import { amazonShortLink } from './amazon-links'
 
 function savedListings(item: WishItem) {
   return [...item.offers.map(o => ({ retailer: o.retailer, url: o.url })), ...(item.refresh_status === 'never' ? [] : item.price_check_details?.retailer_checks || [])]
@@ -17,7 +20,8 @@ function checkDetails(item: WishItem, result?: SearchResult, product?: ProductDr
   const checks = (result?.retailer_checks || []).map(check => ({ ...check }))
   const priced = new Set((product?.offers || []).map(o => retailerDomain(o.url)))
   for (const listing of savedListings(item)) {
-    const domain = retailerDomain(listing.url)
+    const resolved=result?.resolved_urls?.find(entry=>entry.input===listing.url)
+    const domain = retailerDomain(resolved?.url||listing.url)
     if (priced.has(domain) || checks.some(check => check.url && retailerDomain(check.url) === domain)) continue
     const retailer = listing.retailer || domain
     const generic = checks.find(check => !check.url && check.retailer.toLowerCase() === retailer.toLowerCase())
@@ -44,11 +48,12 @@ export async function refreshItem(db: SupabaseClient, itemId: string, cutoff: st
   let result: SearchResult | undefined
   try {
     const depotUrl=homeDepotEnabled() && homeDepotLink(item)
-    result = depotUrl ? await checkHomeDepot(db,item,depotUrl) : aiResearchEnabled()
+    const amazonUrl=amazonEnabled() && amazonLink(item)
+    result = depotUrl ? await checkHomeDepot(db,item,depotUrl) : amazonUrl ? await checkAmazon(db,item,amazonUrl) : aiResearchEnabled()
       ? await searchProducts(`Find current offers for ${item.name}, variant ${item.variant}. Existing listing URLs: ${[...new Set(savedListings(item).map(o => o.url))].slice(0, 20).join(', ')}`, item)
       : await scrapeProducts(savedProductUrls(item), item)
-    if (depotUrl) {
-      const otherUrls=savedProductUrls(item).filter(url=>url!==depotUrl)
+    if (depotUrl || amazonUrl) {
+      const otherUrls=savedProductUrls(item).filter(url=>url!==(depotUrl||amazonUrl) && (!amazonUrl || !amazonProductId(url) && !amazonShortLink(url)))
       if(otherUrls.length) {
         const others=await scrapeProducts(otherUrls,item)
         result.products[0]!.offers.push(...others.products.flatMap(product=>product.offers))

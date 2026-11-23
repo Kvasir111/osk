@@ -293,3 +293,18 @@ A service-only atomic reservation caps new requests across all this app's concur
 Prices must match the saved name/variant, listing ID, ZIP and USD currency. Unavailable items, cart-only prices and conditional promotion text are rejected. Retailer original prices are not manufacturer MSRP. Failed checks keep previous prices and do not generate target alerts. Workers preserve newer price edits and paused/deleted items, and recheck an initiating user's edit access before applying results. Daily checks remain service-authorized. Each worker handles at most two items with five-minute provider timeouts, within Netlify's background window.
 
 Routine tests mock Bright Data; they do not consume free credits. Successful local checks do not apply the SQL or verify a deployed worker. Provider plans and free allowances can change: see [Home Depot scraper](https://brightdata.com/products/web-scraper/homedepot/price).
+
+
+## Amazon share links and background prices
+
+Amazon share URLs (`https://a.co/d/...`) now follow the existing hardened fetcher's bounded redirects and retain their redirect evidence. Refresh accepts a share link only when that evidence leads through Amazon-owned URLs to a US product and the saved identity matches. Share attribution parameters are ignored for identity/price matching; seller and offer selectors are retained. Amazon's HTTP-200 “Continue shopping” checkpoint is reported as blocked access.
+
+For Amazon listings blocked to direct scraping, enable the maintained Amazon Products scraper in the existing background worker:
+
+1. Run [`supabase/amazon-checks.sql`](supabase/amazon-checks.sql) **once after home-depot-checks.sql**. It adds private Amazon snapshot records and a service-only reservation function. Home Depot data is preserved. Both functions lock and increment the same existing monthly counter; enabling Amazon does not double the allowance.
+2. Keep the existing server-only `BRIGHTDATA_API_KEY`, worker secret and Supabase settings. Set `BRIGHTDATA_AMAZON_ENABLED=true` and `AMAZON_ZIPCODE=55437` in local/Netlify environment settings, then redeploy. The ZIP falls back to `HOME_DEPOT_ZIPCODE` if unset. A key alone never enables Amazon usage.
+3. Save the exact Amazon product/share URL in a store offer or notes. New saved wishes queue a background check; existing wishes use Refresh or the daily schedule. The UI acknowledges queued work. Reload after a few minutes for results. Direct **Compare listing** remains an immediate HTML preview and may still encounter an Amazon checkpoint; saving manually with the URL and then using Refresh starts the background check.
+
+`BRIGHTDATA_MONTHLY_LIMIT` remains a combined Amazon + Home Depot limit (default 3,000, hard maximum 4,000). Same-ASIN/ZIP observations are reused for the UTC day, preserving their original timestamps. Provider snapshots resume without retriggering collection. Other applications share the Bright Data account's free credits; keep the account unfunded and auto-recharge disabled for a free-only setup. Plan allowances can change; [Bright Data Amazon Products](https://brightdata.com/products/web-scraper/amazon/products) currently advertises a recurring free tier.
+
+Amazon observations require exact ASIN/title/variant, seller identity, USD currency, requested ZIP, availability, and a confirmed new one-time purchase price. Conditional/ambiguous prices remain unverified. Prices are before tax and shipping; retailer original prices never become MSRP. Cached provider data contains only pricing/identity evidence. Failed or stale checks preserve prior offers, manual edits, and access controls. No model calls or Apify fallback are added.

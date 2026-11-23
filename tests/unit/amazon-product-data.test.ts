@@ -31,6 +31,23 @@ describe('Amazon selected-ASIN HTML adapter',()=>{
     const noOffer=page.replace(row,'')+`<script>const example=${JSON.stringify(row)}</script><template>${row}</template>`
     expect(parseProductPage(noOffer,url).product.offers).toEqual([])
   })
+  it('recognizes Amazon checkpoints and reads ordinary share tracking without allowing seller selection',()=>{
+    expect(()=>parseProductPage('<title>Amazon.com</title><p>Click the button below to continue shopping</p>',url)).toThrow('blocked automated access')
+    expect(parseProductPage(page,url+'&social_share=share&rsd=tracking&edk=tracking&sts=1').product.offers[0]?.price_cents).toBe(5999)
+    expect(parseProductPage(page,url+'&social_share=share&smid=another-seller').product.offers).toEqual([])
+  })
+  it('accepts a.co redirects only with the fetcher redirect chain and exact saved product identity',async()=>{
+    const short='https://a.co/d/0ilZvmnV'
+    const expected={name:'Gorilla Mode Nitric',variant:'Sour Gummy Worms',category:'Health',notes:'',offers:[],msrp_cents:null,msrp_source_url:null}
+    const reader=vi.fn().mockResolvedValue({html:page,url,redirect_chain:[short,url]})
+    expect((await scrapeProducts([short],expected,reader)).products[0]?.offers[0]?.price_cents).toBe(5999)
+    for(const redirect_chain of [undefined,[short,'https://unrelated.example.com',url],['https://a.co/d/other',url]]) {
+      reader.mockResolvedValue({html:page,url,redirect_chain} as any)
+      expect((await scrapeProducts([short],expected,reader)).products).toEqual([])
+    }
+    reader.mockResolvedValue({html:page,url,redirect_chain:[short,url]})
+    expect((await scrapeProducts([short],{...expected,variant:'Blue Raspberry'},reader)).products).toEqual([])
+  })
   it('accepts safe canonical URL changes for the same ASIN but rejects another product or seller selector',async()=>{
     const full=`https://www.amazon.com/Gorilla-Nitric/dp/${asin}`
     const expected={name:'Gorilla Mode Nitric',variant:'Sour Gummy Worms',category:'Health',notes:'',offers:[],msrp_cents:null,msrp_source_url:null}

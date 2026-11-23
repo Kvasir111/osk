@@ -5,6 +5,7 @@ import { attributes, decode, extractProductImage, fetchProductPage } from './pro
 import { ProductPageError, productPageFailure } from './product-page-errors'
 import { storeProductNodes } from './store-product-data'
 import { amazonProductId, amazonProductNode } from './amazon-product-data'
+import { amazonListingUrl, verifiedAmazonRedirect } from './amazon-links'
 
 type Node = Record<string, any>
 const text = (value: unknown, limit = 200) => typeof value === 'string' ? decode(value.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim().slice(0, limit) : ''
@@ -15,7 +16,7 @@ function link(value: unknown, base: string) {
   try { const url = new URL(decode(value), base).href; return publicUrl.safeParse(url).success ? url : null } catch { return null }
 }
 function sameListing(a: string, b: string) {
-  const first = new URL(a), second = new URL(b)
+  const first = new URL(amazonListingUrl(a)||a), second = new URL(amazonListingUrl(b)||b)
   first.hash = ''; second.hash = ''
   for (const url of [first, second]) for (const key of [...url.searchParams.keys()]) if (/^(utm_|ref$|tag$|fbclid$|gclid$)/i.test(key)) url.searchParams.delete(key)
   // Rogue's group links use uppercase SKUs; its selected-page canonical metadata lowercases them.
@@ -111,7 +112,7 @@ export function parseProductPage(html: string, pageUrl: string, expected?: Produ
     if (label) variants.push({ label, url })
   }
   const pageTitle = text(meta.get('og:title') || html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1])
-  if (/captcha|access denied|just a moment|robot check/i.test(pageTitle)) throw new ProductPageError('blocked')
+  if (/captcha|access denied|just a moment|robot check/i.test(pageTitle) || amazonProductId(pageUrl) && /click the button below to continue shopping/i.test(html)) throw new ProductPageError('blocked')
   if (!node && meta.get('og:type') !== 'product') throw new ProductPageError('metadata')
   const name = text(node?.name) || pageTitle
   if (!name || /captcha|access denied|just a moment|robot check/i.test(name)) throw new ProductPageError('blocked')
@@ -184,7 +185,7 @@ export async function scrapeProducts(urls: string[], expected?: ProductDraft, re
       try {
         const page = await reader(url, signal)
         // A redirect to a different product must not silently change what is being tracked.
-        if (expected && !sameListing(url, page.url)) throw new ProductPageError('redirected')
+        if (expected && !sameListing(url, page.url) && !verifiedAmazonRedirect(url,page)) throw new ProductPageError('redirected')
         const result = parseProductPage(page.html, page.url, expected)
         findings.push(result); sources.push({ title: result.product.name, url: page.url })
         if (!result.product.offers.length) checks.push({ retailer: new URL(url).hostname, url, note: result.warnings.join(' ').slice(0,600) })

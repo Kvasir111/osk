@@ -45,6 +45,7 @@ export interface WishList {
   share_token: string | null
 }
 export interface SearchResult {
+  resolved_urls?: { input: string; url: string }[]
   summary: string
   products: ProductDraft[]
   sources: { title: string; url: string }[]

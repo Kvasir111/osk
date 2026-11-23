@@ -44,7 +44,7 @@ export function amazonProductNode(html: string, pageUrl: string, readAttributes:
   const variant=unique(elements(source,a=>a['data-asin']===asin && a['data-initiallyselected']==='true').flatMap(swatch=>
     elements(swatch.inner,a=>hasClass(a,'swatch-title-text')).map(label=>clean(label.inner)))).join(' · ').slice(0,200)
   const rows=elements(source,a=>/^newAccordionRow_\d+$/.test(a.id||''))
-  const supportedQuery=[...new URL(pageUrl).searchParams.keys()].every(key=>/^(?:th|psc|ref|ref_|tag|linkCode|linkId|camp|creative|creativeASIN)$/.test(key)||key.startsWith('utm_'))
+  const supportedQuery=[...new URL(pageUrl).searchParams.keys()].every(key=>/^(?:th|psc|ref|ref_|social_share|rsd|edk|sts|tag|linkCode|linkId|camp|creative|creativeASIN)$/.test(key)||key.startsWith('utm_'))
   const offers:Record<string,unknown>[]=[]
   if(rows.length===1 && supportedQuery) {
     const row=rows[0]!.inner

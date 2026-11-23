@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { WishItem } from '../../shared/types'
 import { homeDepotEnabled, homeDepotLink } from './home-depot'
+import { amazonEnabled,amazonLink } from './amazon-prices'
 import { refreshItem } from './refresh-prices'
 
 export async function dispatchPriceCheck(db: SupabaseClient, id: string, actorId: string) {
@@ -18,8 +19,11 @@ export async function dispatchPriceCheck(db: SupabaseClient, id: string, actorId
   // Dev server is persistent; Netlify uses the durable background invocation.
   void refreshItem(db,id,cutoff,actorId).catch(()=>console.warn('Local price check unavailable',{id}))
 }
-export async function queueHomeDepotCheck(db: SupabaseClient, item: WishItem, actorId: string) {
-  if(!homeDepotEnabled() || item.status && item.status!=='active' || !homeDepotLink(item))return
+export function usesBackgroundPrices(item:WishItem) {
+  return !!(homeDepotEnabled() && homeDepotLink(item) || amazonEnabled() && amazonLink(item))
+}
+export async function queueStorePriceCheck(db: SupabaseClient, item: WishItem, actorId: string) {
+  if(!usesBackgroundPrices(item) || item.status && item.status!=='active')return
   try {await dispatchPriceCheck(db,item.id,actorId)}
-  catch {console.warn('Home Depot dispatch unavailable; daily worker will retry',{id:item.id})}
+  catch {console.warn('Store price dispatch unavailable; daily worker will retry',{id:item.id})}
 }

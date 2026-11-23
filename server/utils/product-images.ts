@@ -21,7 +21,7 @@ const safeLookup:LookupFunction=(hostname,options,callback)=>{
     else callback(null,addresses[0]!.address,addresses[0]!.family)
   }).catch(error=>callback(error,'',4))
 }
-export async function fetchProductPage(value:string,signal:AbortSignal,redirects=0):Promise<{html:string;url:string}> {
+export async function fetchProductPage(value:string,signal:AbortSignal,redirects=0,chain:string[]=[]):Promise<{html:string;url:string;redirect_chain?:string[]}> {
   if(!publicUrl.safeParse(value).success||redirects>2)throw new ProductPageError('invalid')
   const url=new URL(value)
   if(url.port&&url.port!=='443')throw new ProductPageError('invalid')
@@ -29,7 +29,7 @@ export async function fetchProductPage(value:string,signal:AbortSignal,redirects
     const req=request(url,{method:'GET',agent:false,lookup:safeLookup,signal,headers:{'User-Agent':'Osk/1.0 (product details and price checks)','Accept':'text/html,application/xhtml+xml','Accept-Encoding':'identity'}},response=>{
       if([301,302,303,307,308].includes(response.statusCode||0)&&response.headers.location){
         response.destroy()
-        void fetchProductPage(new URL(response.headers.location,url).href,signal,redirects+1).then(resolve,reject);return
+        void fetchProductPage(new URL(response.headers.location,url).href,signal,redirects+1,[...chain,url.href]).then(resolve,reject);return
       }
       if(response.statusCode!==200||!/^(text\/html|application\/xhtml\+xml)(?:;|$)/i.test(response.headers['content-type']||'')||response.headers['content-encoding']){
         const status=response.statusCode
@@ -39,9 +39,9 @@ export async function fetchProductPage(value:string,signal:AbortSignal,redirects
       response.on('data',(chunk:Buffer)=>{
         const room=2*1024*1024-bytes
         chunks.push(chunk.subarray(0,room));bytes+=Math.min(room,chunk.length)
-        if(bytes>=2*1024*1024){resolve({html:Buffer.concat(chunks).toString('utf8'),url:url.href});response.destroy()}
+        if(bytes>=2*1024*1024){resolve({html:Buffer.concat(chunks).toString('utf8'),url:url.href,...(chain.length?{redirect_chain:[...chain,url.href]}:{})});response.destroy()}
       })
-      response.on('end',()=>resolve({html:Buffer.concat(chunks).toString('utf8'),url:url.href}))
+      response.on('end',()=>resolve({html:Buffer.concat(chunks).toString('utf8'),url:url.href,...(chain.length?{redirect_chain:[...chain,url.href]}:{})}))
       response.on('error',reject)
     })
     req.on('error',reject);req.end()

@@ -3,8 +3,10 @@ import { refreshItem } from '../../server/utils/refresh-prices'
 import { searchProducts } from '../../server/utils/product-search'
 import { scrapeProducts } from '../../server/utils/product-scraper'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { checkAmazon } from '../../server/utils/amazon-prices'
 import { checkHomeDepot } from '../../server/utils/home-depot'
 import { ProductPageError } from '../../server/utils/product-page-errors'
+vi.mock('../../server/utils/amazon-prices', async original => ({ ...await original<typeof import('../../server/utils/amazon-prices')>(), checkAmazon: vi.fn() }))
 vi.mock('../../server/utils/home-depot', async original => ({ ...await original<typeof import('../../server/utils/home-depot')>(), checkHomeDepot: vi.fn() }))
 vi.mock('../../server/utils/product-search', () => ({ searchProducts: vi.fn() }))
 vi.mock('../../server/utils/product-scraper', async original => ({ ...await original<typeof import('../../server/utils/product-scraper')>(), scrapeProducts: vi.fn() }))
@@ -99,4 +101,17 @@ describe('Home Depot background refresh integration',()=>{
     expect(searchProducts).not.toHaveBeenCalled()
     expect(checkHomeDepot).not.toHaveBeenCalled()
   })
+})
+
+
+it('refreshes Amazon share links through the opted-in provider while preserving the MSRP baseline',async()=>{
+  vi.stubEnv('BRIGHTDATA_AMAZON_ENABLED','true');vi.stubEnv('BRIGHTDATA_API_KEY','test-only');vi.stubEnv('AMAZON_ZIPCODE','55437')
+  const amazon={...product,list_id:'list',msrp_source_url:null,notes:'Product link: https://a.co/d/0ilZvmnV',offers:[],price_check_details:{warnings:[],retailer_checks:[{retailer:'Amazon',url:'https://a.co/d/0ilZvmnV',note:'Blocked'}]}}
+  vi.mocked(db.rpc).mockResolvedValue({data:[amazon],error:null} as any)
+  vi.mocked(checkAmazon).mockResolvedValue({products:[{...amazon,offers:[{url:'https://www.amazon.com/dp/B0DXTY4XW2',price_cents:4999}]}],checked_at:'now',resolved_urls:[{input:'https://a.co/d/0ilZvmnV',url:'https://www.amazon.com/dp/B0DXTY4XW2'}],sources:[],summary:''} as any)
+  expect(await refreshItem(db,'id','cutoff')).toBe('ok')
+  expect(checkAmazon).toHaveBeenCalledWith(db,amazon,'https://a.co/d/0ilZvmnV')
+  expect(searchProducts).not.toHaveBeenCalled()
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({msrp_cents:10000,refresh_status:'ok'}))
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({price_check_details:expect.objectContaining({retailer_checks:[]})}))
 })

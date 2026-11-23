@@ -1,5 +1,4 @@
-import { dispatchPriceCheck, queueHomeDepotCheck } from '../utils/background-price-checks'
-import { homeDepotEnabled, homeDepotLink } from '../utils/home-depot'
+import { dispatchPriceCheck, queueStorePriceCheck, usesBackgroundPrices } from '../utils/background-price-checks'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { createError, defineEventHandler, getRouterParam, readBody, readMultipartFormData, setResponseStatus, setHeader } from 'h3'
@@ -146,7 +145,7 @@ export default defineEventHandler(async event => {
           const item = await createOfflineItem(db, body.client_id, id, normalizePicture(body.product))
           if (item) {
             await dispatchItemPicture(adminDatabase(), item.id).catch(() => {})
-            await queueHomeDepotCheck(adminDatabase(),item,user.id)
+            await queueStorePriceCheck(adminDatabase(),item,user.id)
           }
           return item
         }
@@ -164,7 +163,7 @@ export default defineEventHandler(async event => {
           return dbResult(await db.from('wish_items').select('*').eq('id',item.id).single())
         }
         if((item.image_mode||'auto')==='auto'&&!item.image_url)try{await dispatchItemPicture(adminDatabase(),item.id)}catch{console.warn('Optional product picture dispatch unavailable',{id:item.id})}
-        await queueHomeDepotCheck(adminDatabase(),item,user.id)
+        await queueStorePriceCheck(adminDatabase(),item,user.id)
         return item
       }
       if (action === 'share' && method === 'POST') {
@@ -271,7 +270,7 @@ export default defineEventHandler(async event => {
           if (member?.role !== 'editor') throw createError({ statusCode: 403, statusMessage: 'Editing access is required.' })
         }
         await reserve()
-        if(homeDepotEnabled() && homeDepotLink(item)) {
+        if(usesBackgroundPrices(item)) {
           try {await dispatchPriceCheck(adminDatabase(),id,user.id)}
           catch {throw createError({statusCode:503,statusMessage:'Background price check could not start. Your saved prices are kept; try again later.'})}
           setResponseStatus(event,202)

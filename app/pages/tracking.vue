@@ -55,7 +55,7 @@ async function retry(ids:string[]) {
     try {
       const response=await api<{status:'ok'|'failed'|'skipped'|'background'}>(`/api/items/${item.id}/refresh`,{method:'POST',accountId:account,timeout:30000})
       if(current!==generation || user.value?.id!==account)return
-      results.value[item.id]={state:response.status,message:response.status==='background'?'Home Depot check queued. Reload in a few minutes for the result.':response.status==='ok'?'Price check finished.':response.status==='failed'?'Check failed; previous prices kept.':'Skipped: checked recently, already running, or paused.'}
+      results.value[item.id]={state:response.status,message:response.status==='background'?'Store price check queued. Reload in a few minutes for the result.':response.status==='ok'?'Price check finished.':response.status==='failed'?'Check failed; previous prices kept.':'Skipped: checked recently, already running, or paused.'}
     }catch(e:any){
       if(current!==generation || user.value?.id!==account)return
       const reason=e.data?.statusMessage||e.message||'This check could not finish.'
