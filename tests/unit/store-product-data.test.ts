@@ -6,6 +6,25 @@ const shop='https://shop.example.com/products/drink'
 const shopify={title:'Test Drink',handle:'drink',variants:[{id:123,title:'Lime / 40 servings',price:4500,available:true},{id:456,title:'Berry / 40 servings',price:4600,available:true}]}
 const page=(data:unknown,currency='USD')=>`<meta property="og:type" content="product"><meta property="product:price:currency" content="${currency}"><script type="application/json" id="ProductJson-main">${JSON.stringify(data)}</script>`
 describe('Publisher variant data',()=>{
+ it('accepts Titan’s sole default variant only when its SKU, URL, currency and price evidence agree',()=>{
+  const url='https://titan.fitness/products/11-in-chrome-straight-rotating-lat-handle-pull-machine'
+  const selected=url+'?variant=47321705251093'
+  const product={'@type':'Product',name:'Rotating D-Handle Cable Machine Attachment',sku:'400125',url,offers:[{'@type':'Offer',sku:'400125',url:selected,price:24.97,priceCurrency:'USD',availability:'https://schema.org/InStock'}]}
+  const item={id:'400125',name:product.name,variant:'Default Title',price:'24.97',variantId:'47321705251093',url:selected}
+  const analytics={currencyCode:'USD',defaultVariant:item,items:[item]}
+  const html=(node=product,data:unknown=analytics)=>`<script type="application/ld+json">${JSON.stringify(node)}</script><script type="application/json" id="elevar-product-view">${JSON.stringify(data)}</script>`
+  expect(parseProductPage(html(),url).product).toMatchObject({name:product.name,msrp_cents:null,offers:[{price_cents:2497,url,availability:'in_stock'}]})
+  expect(parseProductPage(html(),selected).product.offers[0]?.price_cents).toBe(2497)
+  expect(parseProductPage(html(),url+'?variant=999').product.offers).toEqual([])
+  for(const data of [{...analytics,items:[item,{...item,variantId:'999'}]}, {...analytics,currencyCode:'CAD'},
+    {...analytics,defaultVariant:{...item,variant:'Blue'}},{...analytics,items:[{...item,id:'different'}]},
+    {...analytics,items:[{...item,price:'19.99'}]},{...analytics,items:[{...item,variantId:'999'}]},null])
+    expect(parseProductPage(html(product,data),url).product.offers).toEqual([])
+  const conditional={...product,offers:[{...product.offers[0]!,validForMemberTier:'VIP'}]}
+  expect(parseProductPage(html(conditional),url).product.offers).toEqual([])
+  expect(parseProductPage(html({...product,offers:[{...product.offers[0]!,sku:'different'}]}),url).product.offers).toEqual([])
+  expect(()=>parseProductPage(html(),url,{name:product.name,variant:'Red',category:'Home',notes:'',offers:[],msrp_cents:null,msrp_source_url:null})).toThrow('variant')
+ })
  it('reads Shopify cents and exact option IDs without taking the lowest/default price or compare-at MSRP',()=>{
   const data={...shopify,compare_at_price:6000}
   const group=parseProductPage(page(data),shop)

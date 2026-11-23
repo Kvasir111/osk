@@ -3,7 +3,7 @@ import { imageUrl, productSchema, publicUrl } from '../../shared/validation'
 import { captureUrl } from '../../shared/capture'
 import { attributes, decode, extractProductImage, fetchProductPage } from './product-images'
 import { ProductPageError, productPageFailure } from './product-page-errors'
-import { storeProductNodes } from './store-product-data'
+import { storeProductNodes,titanDefaultOffer } from './store-product-data'
 import { amazonProductId, amazonProductNode } from './amazon-product-data'
 import { amazonListingUrl, verifiedAmazonRedirect } from './amazon-links'
 
@@ -120,7 +120,8 @@ export function parseProductPage(html: string, pageUrl: string, expected?: Produ
   if (expected && !identityMatches(expected, name, variant)) throw new ProductPageError('identity')
   const declared = node && link(node.url || node['@id'], pageUrl)
   if (declared && !samePage(declared, pageUrl)) throw new ProductPageError('identity')
-  const selectedVariant = !grouped && (!page.search || !!node && confirmsListing(node, pageUrl))
+  const defaultOfferUrl=titanDefaultOffer(html,pageUrl,node,attributes)
+  const selectedVariant = !grouped && (!page.search || !!node && confirmsListing(node, pageUrl) || !!defaultOfferUrl)
   const warnings: string[] = []
   if (grouped) warnings.push('This page describes multiple options or configurations. Choose an exact option to read its price, or save the general item without a price. Further customization may change the total.')
   else if (!selectedVariant) warnings.push('The selected URL variant was not confirmed in the page metadata. No price was imported.')
@@ -143,7 +144,7 @@ export function parseProductPage(html: string, pageUrl: string, expected?: Produ
   const conditional = offer && (offer.validForMemberTier || offer.eligibleQuantity || offer.eligibleTransactionVolume || /subscription|membership|subscribe/i.test(text(offer.name)) || list(offer.priceSpecification).some(spec => spec?.billingDuration || spec?.billingIncrement || spec?.validForMemberTier))
   const ordinary = !conditional && !/outofstock|soldout|discontinued/i.test(availability) && (!condition || /(?:^|\/)NewCondition$/.test(condition)) && !(validUntil < Date.now())
   const priced: Offer[] = []
-  if (selectedVariant && (!offerUrl || sameListing(offerUrl, pageUrl)) && cents !== null && currency === 'USD' && ordinary && (!marketplace || seller && !/unknown|unverified|not specified/i.test(seller))) {
+  if (selectedVariant && (!offerUrl || sameListing(offerUrl, pageUrl) || offerUrl===defaultOfferUrl) && cents !== null && currency === 'USD' && ordinary && (!marketplace || seller && !/unknown|unverified|not specified/i.test(seller))) {
     priced.push({ retailer: page.hostname.replace(/^www\./, '').slice(0,100), url: pageUrl, price_cents: cents,
       seller_type: marketplace ? 'marketplace' : manufacturer ? 'manufacturer' : 'retailer', us_shipping: 'unknown',
       availability: /(?:^|\/)InStock$/.test(availability) ? 'in_stock' : 'unknown',

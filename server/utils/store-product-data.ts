@@ -1,6 +1,35 @@
 // Parse publisher-owned JSON only. Never execute storefront JavaScript or fetch extra endpoints.
 type Node = Record<string, any>
 const array = (value: unknown): any[] => Array.isArray(value) ? value.slice(0, 100) : []
+// Titan publishes a canonical Product URL and a variant Offer URL even for a
+// single Default Title item. Require independent publisher JSON to agree with
+// that exact offer; never infer the default on a configurable product.
+export function titanDefaultOffer(html:string,pageUrl:string,node:Node|null,readAttributes:(tag:string)=>Record<string,string>):string|null {
+  const page=new URL(pageUrl)
+  if(!/^(?:www\.)?titan\.fitness$/.test(page.hostname)||!node||!Array.isArray(node.offers)||node.offers.length!==1)return null
+  const offer=node.offers[0]
+  if(!offer||offer['@type']!=='Offer'||typeof node.sku!=='string'||offer.sku!==node.sku||typeof offer.url!=='string'||typeof node.url!=='string')return null
+  let canonical:URL,selected:URL
+  try{canonical=new URL(node.url,pageUrl);selected=new URL(offer.url,pageUrl)}catch{return null}
+  if(canonical.origin!==page.origin||canonical.pathname!==page.pathname||selected.origin!==page.origin||selected.pathname!==page.pathname
+    ||[...selected.searchParams.keys()].length!==1||!/^\d+$/.test(selected.searchParams.get('variant')||''))return null
+  for(const key of page.searchParams.keys())if(key!=='variant'&&!/^(utm_|ref$|tag$|fbclid$|gclid$)/i.test(key))return null
+  if(page.searchParams.has('variant')&&(page.searchParams.getAll('variant').length!==1||page.searchParams.get('variant')!==selected.searchParams.get('variant')))return null
+  for(const script of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const attrs=readAttributes(script[1]||'')
+    if(attrs.type!=='application/json'||attrs.id!=='elevar-product-view')continue
+    let data:Node
+    try{data=JSON.parse(script[2]!)}catch{continue}
+    if(!data||!Array.isArray(data.items)||data.items.length!==1)continue
+    const item=data.items[0],initial=data.defaultVariant
+    if(!item||!initial||data.currencyCode!=='USD'||offer.priceCurrency!=='USD'||item.variant!=='Default Title'||initial.variant!=='Default Title'
+      ||item.id!==node.sku||initial.id!==node.sku||String(item.variantId)!==selected.searchParams.get('variant')||initial.variantId!==item.variantId
+      ||item.name!==node.name||initial.name!==node.name||Number(item.price)!==Number(offer.price)||initial.price!==item.price)continue
+    try {if(new URL(item.url,pageUrl).href!==selected.href||new URL(initial.url,pageUrl).href!==selected.href)continue}catch{continue}
+    return selected.href
+  }
+  return null
+}
 export function storeProductNodes(html: string, pageUrl: string, meta: Map<string, string>, readAttributes: (tag: string) => Record<string, string>) {
   const page = new URL(pageUrl), nodes: Node[] = []
   const base = new URL(pageUrl); base.search = ''; base.hash = ''
