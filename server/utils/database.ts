@@ -1,6 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
 import { createError, getHeader, type H3Event } from 'h3'
-export { adminDatabase, dbResult } from './database-core'
 
 export function databaseConfig() {
   const url = process.env.NUXT_PUBLIC_SUPABASE_URL

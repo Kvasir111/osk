@@ -3,10 +3,11 @@ import type { H3Event } from 'h3'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { createClient } from '@supabase/supabase-js'
 import { accountInvitationRequest, canInviteAccounts, deliverInvitation, generateInviteCode, hashInviteCode, invitationRedirect, redeemAccountInvitation } from '../../server/utils/account-invitations'
-import { adminDatabase } from '../../server/utils/database'
+import { adminDatabase } from '../../server/utils/database-core'
 import { invitationCode } from '../../shared/account-invitations'
-vi.mock('h3', async original => ({ ...await original<typeof import('h3')>(), readBody: vi.fn(async (event: any) => event.body) }))
-vi.mock('../../server/utils/database', () => ({ adminDatabase: vi.fn(), databaseConfig: () => ({url:'https://project.supabase.co',key:'public'}), dbResult: ({data,error}: any) => { if(error) throw error; return data } }))
+vi.mock('../../server/utils/request-body', () => ({ readJsonBody: vi.fn(async (event: any) => event.body) }))
+vi.mock('../../server/utils/database', () => ({ databaseConfig: () => ({url:'https://project.supabase.co',key:'public'}) }))
+vi.mock('../../server/utils/database-core', () => ({ adminDatabase: vi.fn(), dbResult: ({data,error}: any) => { if(error) throw error; return data } }))
 vi.mock('@supabase/supabase-js', () => ({createClient: vi.fn()}))
 const id='10000000-0000-4000-8000-000000000001'
 const actor={id,email:'admin@example.com',email_confirmed_at:'2026-01-01'} as User

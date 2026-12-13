@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
-import { adminDatabase, databaseConfig } from '../../server/utils/database'
-import { dbResult } from '../../server/utils/database-core'
+import { databaseConfig } from '../../server/utils/database'
+import { adminDatabase, dbResult } from '../../server/utils/database-core'
 import { createApp, defineEventHandler, toWebHandler } from 'h3'
 vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn(() => ({})) }))
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks() })

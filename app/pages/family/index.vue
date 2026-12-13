@@ -89,7 +89,7 @@ async function openList(id: string) { store.activeId.value = id; await navigateT
 </script>
 <template>
   <main class="feature-page"><OskBrand /><NuxtLink to="/" class="feature-back">← Back to wishes</NuxtLink>
-    <header class="feature-header"><span class="eyebrow">YOUR PEOPLE, IN ONE PLACE</span><h1>Family hub</h1><p>A private place to find each other’s wishes. Share only the lists you choose.</p></header>
+    <header class="feature-header"><h1>Family hub</h1><p>Share selected lists with your family.</p></header>
     <p v-if="demo" class="note-box">Local preview. You can create a hub and choose lists here; invitations and other members need connected accounts.</p>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p><p v-if="message" class="success-message" role="status">{{ message }}</p>
     <p v-if="loading" role="status">Opening your family hub…</p>

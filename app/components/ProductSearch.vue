@@ -23,6 +23,6 @@ function manual() {
 </script>
 <template>
   <template v-if="!ready"><p role="status">Preparing product lookup…</p><button class="secondary-button" :disabled="saving" @click="manual">Enter details manually</button></template>
-  <AgentProductSearch v-else-if="agent" v-bind="props" @approve="(...args) => emit('approve', ...args)" @manual="(...args) => emit('manual', ...args)" />
+  <LazyAgentProductSearch v-else-if="agent" v-bind="props" @approve="(...args) => emit('approve', ...args)" @manual="(...args) => emit('manual', ...args)" />
   <ScrapedProductSearch v-else v-bind="props" @approve="(...args) => emit('approve', ...args)" @manual="(...args) => emit('manual', ...args)" />
 </template>

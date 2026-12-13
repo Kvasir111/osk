@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineEventHandler, toWebHandler } from 'h3'
 import handler from '../../server/api/[...path]'
-import { requireUser, adminDatabase } from '../../server/utils/database'
+import { requireUser } from '../../server/utils/database'
+import { adminDatabase } from '../../server/utils/database-core'
 import { scrapeProducts } from '../../server/utils/product-scraper'
-vi.mock('../../server/utils/database', async original => ({ ...await original<typeof import('../../server/utils/database')>(), requireUser: vi.fn(), adminDatabase: vi.fn() }))
+vi.mock('../../server/utils/database', async original => ({ ...await original<typeof import('../../server/utils/database')>(), requireUser: vi.fn() }))
+vi.mock('../../server/utils/database-core', async original => ({ ...await original<typeof import('../../server/utils/database-core')>(), adminDatabase: vi.fn() }))
 vi.mock('../../server/utils/product-scraper', async original => ({ ...await original<typeof import('../../server/utils/product-scraper')>(), scrapeProducts: vi.fn() }))
 const rpc = vi.fn()
 function call(path: string, method = 'GET', body?: unknown) {

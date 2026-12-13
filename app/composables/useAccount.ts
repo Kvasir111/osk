@@ -2,6 +2,7 @@ import { clearOfflineAccount, readOfflineAccount, withOfflineLock } from '../uti
 import type { User } from '@supabase/supabase-js'
 export function useAccount() {
   const user = useState<User | null>('account-user', () => null)
+  const profileRevision = useState('profile-revision', () => 0)
   const config = useRuntimeConfig().public
   const demo = !config.supabaseUrl || !config.supabasePublishableKey
   const client = useNuxtApp().$supabase
@@ -35,6 +36,8 @@ export function useAccount() {
     clearNuxtState('product-search-jobs')
     clearNuxtState('wish-lists')
     clearNuxtState('wish-items')
+    profileRevision.value++
+    clearNuxtState('profile-owner')
     clearNuxtState('account-profile')
     clearNuxtState('profile-loaded-at')
     await navigateTo('/login')

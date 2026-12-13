@@ -1,8 +1,10 @@
+import { readJsonBody, readAvatarBody, checkBodyHeaders, JSON_BODY_LIMIT, AVATAR_BODY_LIMIT } from '../utils/request-body'
 import { dispatchPriceCheck, queueStorePriceCheck, usesBackgroundPrices } from '../utils/background-price-checks'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { createError, defineEventHandler, getRouterParam, readBody, readMultipartFormData, setResponseStatus, setHeader } from 'h3'
-import { adminDatabase, dbResult, requireUser } from '../utils/database'
+import { createError, defineEventHandler, getRouterParam, setResponseStatus, setHeader } from 'h3'
+import { requireUser } from '../utils/database'
+import { adminDatabase, dbResult } from '../utils/database-core'
 import { searchProducts } from '../utils/product-search'
 import { refreshItem } from '../utils/refresh-prices'
 import { listSchema, productSchema, priceCheckSchema, publicUrl, wishDetailsSchema, transferSchema } from '../../shared/validation'
@@ -35,6 +37,8 @@ export default defineEventHandler(async event => {
   const path = (getRouterParam(event, 'path') || '').split('/').filter(Boolean)
   const [resource, id, action] = path
   const method = event.method
+  if (['POST','PUT','PATCH','DELETE'].includes(method))
+    checkBodyHeaders(event, resource === 'profile' && id === 'avatar' && path.length === 2 && method === 'POST' ? AVATAR_BODY_LIMIT : JSON_BODY_LIMIT)
   try {
     if (resource === 'account-invitations' && id === 'redeem' && path.length === 2 && method === 'POST') return await redeemAccountInvitation(event)
     if (resource === 'share' && method === 'GET' && (path.length === 2 || (path.length === 4 && action === 'history'))) {
@@ -54,7 +58,7 @@ export default defineEventHandler(async event => {
     const { db, user } = await requireUser(event)
     if (resource === 'tracking' && path.length===1 && method==='GET') return await priceTracking(db,user.id)
     if (resource === 'price-alerts' && id==='read' && path.length===2 && method==='PATCH') {
-      const input=z.object({id:uuid.optional()}).strict().parse(await readBody(event))
+      const input=z.object({id:uuid.optional()}).strict().parse(await readJsonBody(event))
       let update=db.from('price_alerts').update({read_at:new Date().toISOString()}).eq('user_id',user.id).is('read_at',null)
       if(input.id) update=update.eq('id',input.id)
       dbResult(await update)
@@ -68,7 +72,7 @@ export default defineEventHandler(async event => {
       const admin = adminDatabase()
       if (method === 'GET') return profileForUser(admin, user)
       if (method === 'PATCH') {
-        const input = profileSchema.parse(await readBody(event))
+        const input = profileSchema.parse(await readJsonBody(event))
         const { data, error } = await admin.auth.admin.updateUserById(user.id, { user_metadata: input })
         if (error || !data.user) throw createError({ statusCode: 400, statusMessage: 'Your name could not be saved. Please try again.' })
         return profileForUser(admin, data.user)
@@ -79,10 +83,7 @@ export default defineEventHandler(async event => {
       const bucket = admin.storage.from(AVATAR_BUCKET)
       const oldPath = ownedAvatarPath(user.id, user.user_metadata.osk_avatar_path)
       if (method === 'POST') {
-        const parts = await readMultipartFormData(event)
-        const file = parts?.find(part => part.name === 'avatar' && part.filename)
-        if (!file) throw createError({ statusCode: 400, statusMessage: 'Choose a profile picture.' })
-        const image = await prepareAvatar(file.data)
+        const image = await prepareAvatar(await readAvatarBody(event))
         const newPath = `${user.id}/${randomUUID()}.webp`
         const { error: uploadError } = await bucket.upload(newPath, image, { contentType: 'image/webp', cacheControl: '3600', upsert: false })
         if (uploadError) throw createError({ statusCode: 400, statusMessage: 'Your picture could not be uploaded. Please try again.' })
@@ -122,7 +123,7 @@ export default defineEventHandler(async event => {
         return { lists, memberships, user_id: user.id }
       }
       if (method === 'POST') {
-        const { client_id, ...input } = listSchema.extend({ client_id: uuid.optional() }).parse(await readBody(event))
+        const { client_id, ...input } = listSchema.extend({ client_id: uuid.optional() }).parse(await readJsonBody(event))
         return client_id ? createOfflineList(db, client_id, user.id, input) : dbResult(await db.from('wish_lists').insert({ ...input, owner_id: user.id }).select().single())
       }
     }
@@ -130,7 +131,7 @@ export default defineEventHandler(async event => {
       uuid.parse(id)
       if (path.length === 2 && method === 'PATCH') {
         await ownerList(id)
-        return dbResult(await db.from('wish_lists').update(listSchema.parse(await readBody(event))).eq('id', id).select().single())
+        return dbResult(await db.from('wish_lists').update(listSchema.parse(await readJsonBody(event))).eq('id', id).select().single())
       }
       if (path.length === 2 && method === 'DELETE') {
         await ownerList(id)
@@ -139,7 +140,7 @@ export default defineEventHandler(async event => {
       }
       if (action === 'items' && method === 'GET') return dbResult(await db.from('wish_items').select('*').eq('list_id', id).order('created_at', { ascending: false }))
       if (action === 'items' && method === 'POST') {
-        const body = z.object({ product: productSchema, client_id: uuid.optional(), checked_at: z.string().datetime().nullable().default(null), price_check_details: priceCheckSchema.optional(), search_id: uuid.optional() }).parse(await readBody(event))
+        const body = z.object({ product: productSchema, client_id: uuid.optional(), checked_at: z.string().datetime().nullable().default(null), price_check_details: priceCheckSchema.optional(), search_id: uuid.optional() }).parse(await readJsonBody(event))
         if (body.client_id) {
           if (body.search_id || body.checked_at) throw createError({ statusCode: 400, statusMessage: 'Offline additions must be unverified manual wishes.' })
           const item = await createOfflineItem(db, body.client_id, id, normalizePicture(body.product))
@@ -168,14 +169,14 @@ export default defineEventHandler(async event => {
       }
       if (action === 'share' && method === 'POST') {
         const list = await ownerList(id)
-        const { enabled, rotate } = z.object({ enabled: z.boolean(), rotate: z.boolean().default(false) }).parse(await readBody(event))
+        const { enabled, rotate } = z.object({ enabled: z.boolean(), rotate: z.boolean().default(false) }).parse(await readJsonBody(event))
         const token = enabled ? (!rotate && list.share_token ? list.share_token : randomUUID()) : null
         dbResult(await adminDatabase().from('wish_lists').update({ share_token: token }).eq('id', id))
         return { token }
       }
       if (action === 'invite' && method === 'POST') {
         await ownerList(id)
-        const { role } = z.object({ role: z.enum(['viewer', 'editor']) }).parse(await readBody(event))
+        const { role } = z.object({ role: z.enum(['viewer', 'editor']) }).parse(await readJsonBody(event))
         return dbResult(await adminDatabase().from('list_invites').insert({ list_id: id, role }).select('token,expires_at').single())
       }
       if (action === 'invite' && method === 'DELETE') {
@@ -195,7 +196,7 @@ export default defineEventHandler(async event => {
       }
       if (action === 'members' && method === 'DELETE') {
         await ownerList(id)
-        const member = z.object({ user_id: uuid }).parse(await readBody(event))
+        const member = z.object({ user_id: uuid }).parse(await readJsonBody(event))
         dbResult(await adminDatabase().from('list_members').delete().eq('list_id', id).eq('user_id', member.user_id))
         return { ok: true }
       }
@@ -215,14 +216,14 @@ export default defineEventHandler(async event => {
       return { list_id: invite.list_id }
     }
     if (resource === 'items' && id === 'transfer' && method === 'POST' && path.length === 2) {
-      const input = transferSchema.parse(await readBody(event))
+      const input = transferSchema.parse(await readJsonBody(event))
       return dbResult(await db.rpc('transfer_wishes', { target: input.target, mode: input.mode, entries: input.items }))
     }
     if (resource === 'items' && id) {
       uuid.parse(id)
       if (action==='target' && path.length===3) {
         if(method==='POST') {
-          const input=z.object({target_cents:z.number().int().min(1).max(100000000)}).strict().parse(await readBody(event))
+          const input=z.object({target_cents:z.number().int().min(1).max(100000000)}).strict().parse(await readJsonBody(event))
           const result=dbResult(await db.rpc('set_price_target',{target_item:id,price:input.target_cents}))
           if(!result?.[0]) throw createError({statusCode:403,statusMessage:'This wish is unavailable or paused.'})
           return result[0]
@@ -243,13 +244,13 @@ export default defineEventHandler(async event => {
         return { ok: true }
       }
       if (method === 'PATCH' && action === 'details' && path.length === 3) {
-        const input = wishDetailsSchema.strict().parse(await readBody(event))
+        const input = wishDetailsSchema.strict().parse(await readJsonBody(event))
         const item = dbResult(await db.from('wish_items').update(input).eq('id',id).select('*').maybeSingle())
         if (!item) throw createError({ statusCode:403, statusMessage:'Editing access is required.' })
         return item
       }
       if (method === 'PATCH' && path.length === 2) {
-        const product=normalizePicture(productSchema.parse(await readBody(event)))
+        const product=normalizePicture(productSchema.parse(await readJsonBody(event)))
         const previous=dbResult(await db.from('wish_items').select('name,variant,offers,msrp_cents,msrp_source_url').eq('id',id).maybeSingle())
         if(!previous)throw createError({statusCode:404,statusMessage:'Item not found.'})
         if((product.image_mode||'auto')==='auto'&&(product.name!==previous.name||product.variant!==previous.variant)){
@@ -298,7 +299,7 @@ export default defineEventHandler(async event => {
         return job
       }
       if(method === 'POST' && path.length === 1) {
-        const input=z.object({query:z.string().trim().min(3).max(1000).optional(),url:publicUrl.optional()}).refine(v=>!!v.query||!!v.url).parse(await readBody(event))
+        const input=z.object({query:z.string().trim().min(3).max(1000).optional(),url:publicUrl.optional()}).refine(v=>!!v.query||!!v.url).parse(await readJsonBody(event))
         if(!process.env.OPENAI_API_KEY)throw createError({statusCode:503,statusMessage:'Product research is not configured.'})
         await reserve()
         const admin=adminDatabase()
@@ -313,7 +314,7 @@ export default defineEventHandler(async event => {
       }
     }
     if ((resource === 'search' || resource === 'capture') && method === 'POST' && path.length === 1) {
-      const input = await readBody(event)
+      const input = await readJsonBody(event)
       if (!aiResearchEnabled()) {
         const url = resource === 'capture' ? z.object({ url: publicUrl }).parse(input).url : captureUrl(z.object({ query: z.string().trim().min(3).max(2048) }).parse(input).query)
         if (!url) throw createError({ statusCode: 400, statusMessage: 'Paste a public HTTPS product link, or add the item manually.' })

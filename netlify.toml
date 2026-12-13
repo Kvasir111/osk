@@ -11,6 +11,23 @@
   node_bundler = "esbuild"
 [functions.daily-prices]
   schedule = "0 12 * * *"
+# Native per-IP rules are shared across function instances. Self-targeting rules
+# attach limits without changing Nitro's generated routing (Netlify's documented pattern).
+[[redirects]]
+  from = "/api/account-invitations/redeem"
+  to = "/api/account-invitations/redeem"
+  [redirects.rate_limit]
+    window_limit = 10
+    window_size = 60
+    aggregate_by = ["ip", "domain"]
+[[redirects]]
+  from = "/api/*"
+  to = "/api/:splat"
+  [redirects.rate_limit]
+    window_limit = 180
+    window_size = 60
+    aggregate_by = ["ip", "domain"]
+
 [[headers]]
   for = "/*"
   [headers.values]

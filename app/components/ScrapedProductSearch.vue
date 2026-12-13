@@ -55,9 +55,8 @@ function approve(product: ProductDraft) {
 </script>
 <template>
   <div class="form-stack">
-    <p class="muted">Read details from a store’s product page. Review the exact item before saving.</p>
+    <p class="muted">Paste a store link, then review the item before saving.</p>
     <form class="search-form" @submit.prevent="read"><WishIcon name="link" :size="20" /><input v-model="query" aria-label="Product link to read" required maxlength="2048" placeholder="https://store.com/product" /><button class="primary-button" :disabled="busy || demo || saving">{{ busy ? 'Reading…' : 'Read product page' }}</button></form>
-    <p class="field-note">Paste a product link rather than a name. Price checks revisit links you save; add other store links manually to compare them.</p>
     <p v-if="demo" class="note-box">Live page lookup needs a connected account. You can add wishes manually in this local demo.</p>
     <p v-if="busy" role="status">Reading the listing… You can enter details manually at any time.</p>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>

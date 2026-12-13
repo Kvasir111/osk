@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { familyRequest } from '../../server/utils/families'
-import { adminDatabase } from '../../server/utils/database'
-vi.mock('h3', async original => ({ ...await original<typeof import('h3')>(), readBody: vi.fn(async (event: any) => event.body) }))
-vi.mock('../../server/utils/database', () => ({ adminDatabase: vi.fn(), dbResult: ({data,error}: any) => { if(error) throw error; return data } }))
+import { adminDatabase } from '../../server/utils/database-core'
+vi.mock('../../server/utils/request-body', () => ({ readJsonBody: vi.fn(async (event: any) => event.body) }))
+vi.mock('../../server/utils/database-core', () => ({ adminDatabase: vi.fn(), dbResult: ({data,error}: any) => { if(error) throw error; return data } }))
 const familyId = '10000000-0000-4000-8000-000000000001'
 const owner = '20000000-0000-4000-8000-000000000001'
 const member = '20000000-0000-4000-8000-000000000002'

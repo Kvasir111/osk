@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { ProductDraft, WishItem } from '../../shared/types'
 import { productSchema, publicUrl } from '../../shared/validation'
-const props = defineProps<{ item?: WishItem; busy?: boolean; initialUrl?: string; initialName?: string }>()
-const emit = defineEmits<{ save: [product: ProductDraft] }>()
+const props = defineProps<{ item?: WishItem; busy?: boolean; initialUrl?: string; initialName?: string; allowPreview?: boolean; previewDisabled?: boolean }>()
+const emit = defineEmits<{ save: [product: ProductDraft]; preview: [url: string] }>()
 const form = reactive({ image_mode:props.item?.image_mode||'auto' as 'auto'|'custom'|'none', image_url:props.item?.image_url||'',image_source_url:props.item?.image_source_url||null, name: props.item?.name || '', variant: props.item?.variant || '', category: props.item?.category || 'Other',
   priority: props.item?.priority || 'idea', gift_preferences: props.item?.gift_preferences || '', status: props.item?.status || 'active',
   notes: props.item?.notes || '', msrp: props.item?.msrp_cents ? String(props.item.msrp_cents / 100) : '', msrp_source_url: props.item?.msrp_source_url || '',
@@ -14,6 +14,14 @@ if (props.initialUrl && !props.item) {
   form.offers[0]!.retailer = new URL(props.initialUrl).hostname.replace(/^www\./, '')
 }
 if (!props.item && props.initialName) form.name = props.initialName.slice(0, 200)
+// Keep a manual draft mounted while the user previews a product link.
+watch(() => props.initialUrl, url => {
+  if (!url || props.item) return
+  if (!form.offers.length) addOffer()
+  form.offers[0]!.url = url
+  form.offers[0]!.retailer = new URL(url).hostname.replace(/^www\./, '')
+})
+watch(() => props.initialName, name => { if (name && !props.item) form.name = name.slice(0, 200) })
 const error = ref('')
 const pictureError=ref(false)
 watch(()=>[form.image_url,form.image_mode],()=>{pictureError.value=false})
@@ -34,7 +42,7 @@ function submit() {
 </script>
 <template>
   <form class="form-stack" @submit.prevent="submit">
-    <p class="muted">Save something from any store. Add a price now, or leave it for a later check.</p>
+    <div class="add-wish-intro"><p class="muted">A name is enough. Link and price are optional.</p><button v-if="allowPreview" type="button" class="secondary-button" :disabled="previewDisabled || busy" @click="$emit('preview',form.offers[0]?.url || '')"><WishIcon name="link" :size="16" />Use a product link</button></div>
     <label>Product name<input v-model="form.name" required maxlength="200" placeholder="e.g. Razer DeathAdder V3" /></label>
     <div v-for="(offer, index) in form.offers" :key="index" class="offer-form">
       <label>Product URL<input v-model="offer.url" type="url" :required="!!offer.price" placeholder="https://… (optional)" /></label>
@@ -46,7 +54,6 @@ function submit() {
         <button type="button" class="text-button danger" @click="form.offers.splice(index, 1)">Remove store</button>
       </div></details>
     </div>
-    <p class="field-note">No price or link yet? Just a name is enough. Manual prices stay separate from verified sale history.</p>
     <button v-if="form.offers.length < 10" type="button" class="text-button" @click="addOffer"><WishIcon name="plus" :size="15" /> Add a store</button>
     <div class="form-row"><label>Exact variant<input v-model="form.variant" maxlength="200" placeholder="Size, color, model…" /></label><label>Category<select v-model="form.category"><option>Tech</option><option>Home</option><option>Style</option><option>Books</option><option>Outdoors</option><option>Other</option></select></label></div>
     <WishPreferences v-model:priority="form.priority" v-model:preferences="form.gift_preferences" />

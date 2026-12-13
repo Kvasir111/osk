@@ -32,7 +32,7 @@ async function choosePhoto(event: Event) {
   <main class="profile-page">
     <OskBrand />
     <NuxtLink to="/" class="profile-back"><WishIcon name="arrow" :size="16" />Back to your wishes</NuxtLink>
-    <header class="profile-heading"><span class="eyebrow">YOUR SPACE</span><h1>A familiar face.<br /><em>A name of your own.</em></h1><p>Help your people recognize you when you share a list.</p></header>
+    <header class="profile-heading"><h1>Your profile</h1><p>How you appear to friends and family.</p></header>
     <section class="profile-card" aria-label="Your profile">
       <h2>Your profile</h2>
       <p v-if="demo" class="note-box">This demo profile stays in this browser.</p>

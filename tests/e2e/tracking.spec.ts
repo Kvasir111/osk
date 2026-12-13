@@ -66,7 +66,8 @@ test('tracking health explains failures, retries in order, and stops at the exis
 test('private target prices save in cents and alerts show their source, conditions and read state',async({page})=>{
  const {state,items,now}=await setup(page)
  await page.goto('/tracking')
- await page.locator('.tracking-row').first().getByRole('button',{name:'Details & target',exact:true}).click()
+ await page.locator('.tracking-row').first().locator('.tracking-item-title').click()
+ await page.getByText('Target price & alerts',{exact:true}).click()
  await page.getByLabel('Target price in USD',{exact:true}).fill('39.95')
  await page.getByRole('button',{name:'Set target',exact:true}).click()
  await expect(page.getByRole('status')).toContainText('next successful price check')
@@ -93,6 +94,7 @@ test('private target prices save in cents and alerts show their source, conditio
 test('demo targets remain local, can be removed, and dashboard filters are keyboard accessible',async({page})=>{
  await page.goto('/')
  await page.getByRole('button',{name:'Razer DeathAdder V3',exact:true}).click()
+ await page.getByText('Target price & alerts',{exact:true}).click()
  await page.getByLabel('Target price in USD',{exact:true}).fill('40')
  await page.getByRole('button',{name:'Set target',exact:true}).click()
  await page.keyboard.press('Escape')
@@ -102,7 +104,8 @@ test('demo targets remain local, can be removed, and dashboard filters are keybo
  await expect(page.locator('.tracking-row')).toContainText('Your target: $40')
  await page.reload()
  await page.getByLabel('Search tracked wishes').fill('Razer')
- await page.getByRole('button',{name:'Details & target',exact:true}).focus();await page.keyboard.press('Enter')
+ await page.getByRole('button',{name:'Razer DeathAdder V3',exact:true}).focus();await page.keyboard.press('Enter')
+ await page.getByText('Target price & alerts',{exact:true}).click()
  await expect(page.getByLabel('Target price in USD',{exact:true})).toHaveValue('40')
  await page.getByRole('button',{name:'Remove target',exact:true}).click()
  await expect(page.getByRole('status')).toContainText('Target removed')
@@ -121,5 +124,8 @@ test('background price refresh acknowledges queued work without claiming prices 
  await page.getByRole('button',{name:'Retry selected checks',exact:true}).click()
  await expect(page.locator('.tracking-row').first()).toContainText('Store price check queued. Reload in a few minutes for the result.')
  await expect(page.locator('.tracking-row').first()).toContainText('$45')
+ // Completed retries clear the selection; choose failed checks again before retrying.
+ await expect(page.getByRole('button',{name:'Select failed checks',exact:true})).toBeEnabled()
+ await page.getByRole('button',{name:'Select failed checks',exact:true}).click()
  await expect(page.getByRole('button',{name:'Retry selected checks',exact:true})).toBeEnabled()
 })

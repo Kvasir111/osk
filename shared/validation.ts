@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 export const publicUrl = z.string().max(2048).url().refine(value => {
   let url: URL
   try { url = new URL(value) } catch { return false }

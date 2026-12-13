@@ -60,7 +60,7 @@ async function copy(value: string) {
 </script>
 <template>
   <main class="feature-page invitations-page"><OskBrand /><NuxtLink class="feature-back" to="/">← Back to wishes</NuxtLink>
-    <header class="feature-header"><span class="eyebrow">A PLACE FOR YOUR PEOPLE</span><h1>Invite someone to Ósk.</h1><p>Welcome friends and family with an email or a personal invitation code.</p></header>
+    <header class="feature-header"><h1>Invite people</h1><p>Send an email or share an invitation code.</p></header>
     <p v-if="loading" role="status">Loading invitations…</p>
     <p v-else-if="demo" class="note-box">Account invitations need a connected Supabase project and an invitation administrator.</p>
     <p v-else-if="!allowed" class="note-box">Your account can’t create account invitations. Ask your Ósk administrator for an invitation. <NuxtLink to="/join">Have a code? →</NuxtLink></p>

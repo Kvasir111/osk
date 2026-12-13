@@ -386,6 +386,7 @@ test('personal targets and alerts reload offline without allowing writes, and ne
  await expect(page.locator('.price-alert-row')).toContainText('My private target book')
  await expect(page.getByRole('button',{name:'Mark as read',exact:true})).toBeDisabled()
  await page.getByRole('button',{name:'View wish',exact:true}).click()
+ await page.getByText('Target price & alerts',{exact:true}).click()
  await expect(page.getByLabel('Target price in USD',{exact:true})).toHaveValue('25')
  await expect(page.getByLabel('Target price in USD',{exact:true})).toBeDisabled()
  await page.keyboard.press('Escape')
@@ -418,4 +419,24 @@ test('installed worker serves discovery text and preserves missing-file 404s ins
  const navigation=await page.goto('/.well-known/not-advertised')
  expect(navigation?.status()).toBe(404)
  await expect(page.getByRole('heading',{name:/Saved wishes/})).toHaveCount(0)
+})
+
+test('rate-limited sync keeps the saved addition and retries with the same ID',async({page,context})=>{
+ const data=await setup(page)
+ await context.setOffline(true);await addWish(page,'A wish waiting for the rate limit')
+ const before=await outbox(page)
+ let limited=true
+ await page.route(`**/api/lists/${listId}/items`,route=>{
+  if(route.request().method()==='POST' && limited)return route.fulfill({status:429,headers:{'Retry-After':'60'},json:{statusMessage:'Too many requests. Try again shortly.'}})
+  return route.fallback()
+ })
+ await context.setOffline(false)
+ const status=page.getByRole('complementary',{name:'Offline and sync status',exact:true})
+ await expect(status).toContainText('Sync paused')
+ expect((await outbox(page)).map(op=>op.id)).toEqual(before.map(op=>op.id))
+ expect(data.posts).toHaveLength(0)
+ limited=false
+ await page.getByRole('button',{name:'Retry sync',exact:true}).click()
+ await expect.poll(async()=>(await outbox(page)).length).toBe(0)
+ expect(data.posts.map(post=>post.id)).toEqual(before.map(op=>op.id))
 })

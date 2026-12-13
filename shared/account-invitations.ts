@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 
 export const invitationEmail = z.string().trim().toLowerCase().email().max(254)
 export function normalizeInviteCode(value: string) { return value.toUpperCase().replace(/[\s-]/g, '') }

@@ -1,9 +1,11 @@
+import { readJsonBody } from './request-body'
 import { createHash, randomBytes } from 'node:crypto'
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
-import { createError, readBody, type H3Event } from 'h3'
+import { createError, type H3Event } from 'h3'
 import { z } from 'zod'
 import { createInvitationSchema, normalizeInviteCode, redeemInvitationSchema } from '../../shared/account-invitations'
-import { adminDatabase, databaseConfig, dbResult } from './database'
+import { databaseConfig } from './database'
+import { adminDatabase, dbResult } from './database-core'
 
 const columns = 'id,kind,recipient_email,created_at,expires_at,revoked_at,sent_at,delivery_status'
 export function canInviteAccounts(user: User) {
@@ -50,7 +52,7 @@ export async function deliverInvitation(admin: SupabaseClient, id: string, email
   }
 }
 export async function redeemAccountInvitation(event: H3Event) {
-  const input = redeemInvitationSchema.parse(await readBody(event))
+  const input = redeemInvitationSchema.parse(await readJsonBody(event))
   const redirect = invitationRedirect()
   const admin = adminDatabase()
   const invite = dbResult(await admin.from('account_invitations').select('id').eq('kind', 'code').eq('code_hash', hashInviteCode(input.code)).maybeSingle())
@@ -68,7 +70,7 @@ export async function accountInvitationRequest(event: H3Event, path: string[], u
     return { can_invite: true, invitations }
   }
   if (path.length === 1 && event.method === 'POST') {
-    const input = createInvitationSchema.parse(await readBody(event))
+    const input = createInvitationSchema.parse(await readJsonBody(event))
     const redirect = invitationRedirect()
     const code = generateInviteCode()
     const { data, error } = await admin.rpc('create_account_invitation', { actor: user.id, invite_kind: input.kind, token_hash: hashInviteCode(code), email_address: input.kind === 'email' ? input.email : null })

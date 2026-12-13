@@ -8,6 +8,12 @@ The Dark mode toggle is available on every page. The initial theme follows the d
 
 Production app updates are checked on startup, on returning/reconnecting to the app (at most once a minute), and every five minutes while the app is visible and online. A fully downloaded update shows **Update & reload** and **Later**. Finish open forms first: only clicking the update button reloads that window. Later keeps a small reminder available. The button waits for an active sync to finish, and saved additions remain in account-scoped IndexedDB. Other open tabs keep their forms and receive their own update prompt; previous public Nuxt chunks remain available until older shell caches can be retired without other app windows. API, authenticated, and third-party responses remain uncached. Existing users must load this release once (close all Ósk windows and reopen if needed) before they can receive these prompts for future releases.
 
+## Interface
+
+The wishlist opens directly on the active list. **Add a wish** is the single entry point for manual entry and **Use a product link**; switching to preview and back preserves the manual draft. Search and sale filtering stay visible. **Filters** contains list scope, category, status, priority, and price range, with a count when additional filters are active. **Select wishes** enables bulk moves and copies.
+
+Cards focus on the product, exact variant, price, and check status. Narrow phones use compact image-and-text rows. Open a product for store offers, then expand **Target price & alerts**, **Price history**, **Price check status**, or **Manage wish** as needed. Failed checks open their status automatically. History and target controls load when expanded; the retained AI interface loads only when enabled. Sharing, permissions, offline behavior, and pricing rules are unchanged.
+
 ## Sign-in and passwords
 
 Invited accounts can sign in using **email and password**, or choose **Use an email sign-in link** as a fallback. Existing users and new invitees can open **Edit profile → Set or change your password** after verifying their invitation/sign-in link. Choose a unique password of at least 12 characters. Passwords are submitted directly to Supabase Auth, never the app API, wishlist/profile tables, offline outbox, or analytics. No public signup is added.
@@ -18,7 +24,7 @@ Keep the Supabase **Email** provider enabled and public signup disabled. Ensure 
 
 ## Profiles
 
-Open **Edit profile** from your name/avatar in the wishlist sidebar to set your name and upload, replace, or remove your profile picture. The account link and list-owner collaborator view use these details. The name is display metadata; authorization continues to use verified user IDs, never profile fields.
+Open **Edit profile** from your name/avatar in the wishlist sidebar to set your name and upload, replace, or remove your profile picture. The account link and list-owner collaborator view use these details. In-flight profile reads and updates are scoped to the initiating account and cannot overwrite newer edits. Changing account remounts the current page so open item details and drafts do not carry into another account. The name is display metadata; authorization continues to use verified user IDs, never profile fields.
 
 On a fresh deployment, run `pnpm run setup:profiles` once with your server Supabase settings to create the private `profile-pictures` storage bucket. No database migration is needed. Raw Storage uploads and reads remain unavailable to clients; authenticated server endpoints scope profile changes to the verified account. Pictures are served to authorized profile/collaborator views with one-hour signed URLs. Do not make the bucket public or add permissive client Storage policies.
 
@@ -34,9 +40,32 @@ cp .env.example .env # only if .env does not already exist
 pnpm run dev
 ```
 
+After pulling a dependency update, stop your dev server, run `nvm install` and `nvm use` (or select the version in `.nvmrc` with your Node manager), then `pnpm install --frozen-lockfile` and restart the server. The package manager is pinned in `package.json`; Corepack can run that version with `corepack pnpm install --frozen-lockfile`. A Netlify redeploy installs the updated lockfile; no database changes are involved.
+
 Dependency install scripts are approved explicitly in `pnpm-workspace.yaml` using pnpm’s `allowBuilds` setting. Keep this file in the repository so Netlify’s clean install can run esbuild’s install scripts. The old `package.json` → `pnpm.onlyBuiltDependencies` setting is ignored by the pinned pnpm version.
 
 Without Supabase configuration, the app runs an explicitly labeled local demo. Sample prices are fictional examples, not current offers. Lists and edits persist in browser local storage; sharing, AI search, and daily checks are disabled. Demo data is never uploaded when a backend is connected.
+
+### Dependency maintenance · December 13, 2026
+
+The app is validated with Node 24.24.0, pnpm 12.29.0, Nuxt 4.7.1, Vue 3.5.47, Tailwind 4.3.5, TypeScript 6.0.3, and Vitest 5.1.2. SDKs, browser tooling, Netlify packaging, image processing, and the ephemeral PGlite test database are also updated and locked. Production Supabase schema and the disabled-by-default AI setting are unchanged.
+
+Two version boundaries are intentional:
+
+- `h3` stays on 1.15.11 for the existing Nitro 2 request handlers. H3 2 requires a server API migration; updating that package alone is not compatible.
+- TypeScript stays on 6.0.3 for Vue's compiler tooling. [TypeScript 7 does not provide the existing compiler API](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0). Node types stay on the Node 24 line.
+
+The compatible transitive refresh removes the critical audit finding, but the December 13 registry audit still reports **21 high and 5 moderate advisories** across `tar`, `glob`, and `minimatch`, under the upstream tracing/build dependency chains. This is not a clean audit. No advisories are suppressed. Forced major overrides are omitted: [tar 8 removes Node streams and callbacks](https://github.com/isaacs/node-tar/blob/main/CHANGELOG.md), and [minimatch 11 removes regex-related APIs](https://github.com/isaacs/minimatch/blob/main/changelog.md) still used by older consumers. Recheck `pnpm audit` when upstream packages update their dependencies; a passing build does not establish that these advisories are harmless.
+
+## Request protections and CSP
+
+Production builds generate a **report-only** Content Security Policy for the public shell in `_headers`. A Nitro render hook adds the policy to pages served by Functions, hashing their actual inline bootstrap scripts and using the configured public Supabase origin for connections. Scripts otherwise come from the app's origin; objects and frames are disallowed. Shared validation uses Zod's `jitless` interpreter so its eval probe does not generate reports. HTTPS product pictures, temporary photo references, and inline styles remain supported. This rollout reports violations to the browser console; it does **not** enforce blocking or send reports (which could contain private URLs) to a collector. Review production sign-in, capture, sharing, pictures, and offline/update flows before switching to enforcement. Rebuild after changing public Supabase configuration so static headers match it.
+
+`netlify.toml` uses the two [native code-based rules](https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/#set-limits-for-redirects) available on free plans: **180 requests per IP/domain per minute** for `/api/*`, with a tighter **10 per minute** rule for `/api/account-invitations/redeem`. Family members sharing a connection share these IP limits. These rules use Netlify's documented self-targeting redirect pattern and preserve Nitro routing. They do not match background worker paths, and do not replace existing daily lookup, invitation delivery, or provider usage quotas. Supabase Auth requests go directly to Supabase and retain its own rate controls.
+
+**Deployment verification:** Netlify validates the two rate-limit rules during deploy post-processing; check that both appear without errors in the deploy log. Local tests cannot emulate Netlify's distributed edge counters. Confirm the report-only header on both `/` and `/login` after redeploying. No new service, database SQL, or secret configuration is needed.
+
+JSON API bodies are limited to **64 KiB**, accept `application/json` only, and reject compressed bodies. Avatar multipart requests have a **3 MiB + 64 KiB** envelope cap, accept one file, and retain the existing 3 MiB file limit and image re-encoding checks. Declared lengths are checked before authorization calls; streamed bytes are also counted before parsing, including requests without a declared length. These checks cannot undo buffering already performed by a hosting adapter. Oversized requests return `413`; rate-limited offline sync keeps additions queued with their stable IDs for retry.
 
 ## Connect the new Supabase project
 

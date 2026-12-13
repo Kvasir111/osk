@@ -5,6 +5,7 @@ import type { User, SupabaseClient } from '@supabase/supabase-js'
 export default defineNuxtPlugin({ name: 'supabase', async setup() {
   const config = useRuntimeConfig().public
   const user = useState<User | null>('account-user', () => null)
+  const profileRevision = useState('profile-revision', () => 0)
   const recovery = useState('account-password-recovery', () => false)
   const callbackFailed = useState('account-auth-callback-failed', () => false)
   const fragment = new URLSearchParams(location.hash.slice(1))
@@ -34,6 +35,8 @@ export default defineNuxtPlugin({ name: 'supabase', async setup() {
       if (event === 'PASSWORD_RECOVERY') recovery.value = true
       if (event === 'SIGNED_OUT') recovery.value = false
       if (user.value?.id !== session?.user.id) {
+        profileRevision.value++
+        clearNuxtState('profile-owner')
         clearNuxtState('account-profile')
         clearNuxtState('profile-loaded-at')
       }

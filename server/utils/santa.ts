@@ -1,9 +1,10 @@
+import { readJsonBody } from './request-body'
 import { randomInt } from 'node:crypto'
 import { z } from 'zod'
-import { createError, readBody, type H3Event } from 'h3'
+import { createError, type H3Event } from 'h3'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { santaSchema, drawSanta, type SantaEvent } from '../../shared/santa'
-import { adminDatabase, dbResult } from './database'
+import { adminDatabase, dbResult } from './database-core'
 
 export async function santaRequest(event: H3Event, path: string[], db: SupabaseClient, user: User) {
   const [, rawId, action] = path
@@ -14,7 +15,7 @@ export async function santaRequest(event: H3Event, path: string[], db: SupabaseC
     if (!family) throw createError({ statusCode: 404, statusMessage: 'Family not found.' })
     if (method === 'GET') return dbResult(await db.from('santa_events').select('*').eq('family_id', id).order('created_at', { ascending: false }))
     if (family.owner_id !== user.id) throw createError({ statusCode: 403, statusMessage: 'Only the family organizer can create an event.' })
-    const input = santaSchema.parse(await readBody(event))
+    const input = santaSchema.parse(await readJsonBody(event))
     return { id: dbResult(await adminDatabase().rpc('mutate_santa', { actor: user.id, target: id, operation: 'create', input })) }
   }
   const santa = dbResult(await db.from('santa_events').select('*').eq('id', id).maybeSingle()) as SantaEvent | null
@@ -26,7 +27,7 @@ export async function santaRequest(event: H3Event, path: string[], db: SupabaseC
   }
   let operation = ''
   let input: unknown = {}
-  if (path.length === 2 && method === 'PATCH') { operation = 'update'; input = santaSchema.parse(await readBody(event)) }
+  if (path.length === 2 && method === 'PATCH') { operation = 'update'; input = santaSchema.parse(await readJsonBody(event)) }
   if (path.length === 2 && method === 'DELETE') operation = 'delete'
   if (path.length === 3 && method === 'POST' && (action === 'join' || action === 'leave' || action === 'draw')) operation = action
   if (!operation) throw createError({ statusCode: 404, statusMessage: 'Not found.' })

@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createError } from 'h3'
 import type { ProductDraft, WishList } from '../../shared/types'
 import { writeItem } from './item-write'
-import { dbResult } from './database'
+import { dbResult } from './database-core'
 
 // Client UUIDs are the idempotency keys. Reads and writes always use the caller's
 // authenticated client, so a retry cannot bypass RLS or change a previously saved row.
