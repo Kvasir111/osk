@@ -31,7 +31,8 @@ watch(() => user.value?.id, value => { if (!demo && !value) navigateTo('/login')
 watch(store.online, value => { if (value) void claims.load() })
 </script>
 <template>
-  <main class="feature-page"><OskBrand /><NuxtLink to="/" class="feature-back">← Back to wishes</NuxtLink>
+  <AppShell>
+  <main class="feature-page">
     <header class="feature-header"><h1>My gifts</h1><p>What you’re getting for your people. Only you can see this page.</p></header>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>
     <p v-if="demo" class="note-box">Preview. Gift plans begin once accounts are connected and someone shares a list with you.</p>
@@ -50,4 +51,5 @@ watch(store.online, value => { if (value) void claims.load() })
       </section>
     </template>
   </main>
+  </AppShell>
 </template>

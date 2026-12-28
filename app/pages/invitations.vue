@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AccountInvitation } from '../../shared/account-invitations'
 const { user, demo, api } = useAccount()
+const store = useWishlists()
 const email = ref('')
 const loading = ref(true)
 const busy = ref(false)
@@ -10,13 +11,14 @@ const code = ref('')
 const error = ref('')
 const message = ref('')
 const inviteLink = computed(() => code.value && import.meta.client ? `${location.origin}/join#code=${code.value}` : '')
-useHead({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] })
+useHead({ title: 'Invite people · Ósk', meta: [{ name: 'robots', content: 'noindex, nofollow' }] })
 async function load() {
   const data = await api<{ can_invite: boolean; invitations: AccountInvitation[] }>('/api/account-invitations')
   allowed.value = data.can_invite; invitations.value = data.invitations
 }
 onMounted(async () => {
   if (!demo && !user.value) { await navigateTo({ path: '/login', query: { next: '/invitations' } }); return }
+  store.load().catch(() => { /* The menu can do without lists here. */ })
   try { if (!demo) await load() }
   catch (e: any) { error.value = e.data?.statusMessage || 'Invitations could not load.' }
   finally { loading.value = false }
@@ -37,7 +39,7 @@ function makeCode() { run(async () => {
   const result = await api<{ code: string }>('/api/account-invitations', { method: 'POST', body: { kind: 'code' } })
   code.value = result.code
 }) }
-function revoke(id: string) { run(async () => {
+function revoke(id: string) { if (!confirm('Revoke this invitation? Its code or link will stop working. Accounts that already joined stay as they are.')) return; run(async () => {
   await api(`/api/account-invitations/${id}`, { method: 'DELETE' })
   code.value = ''; message.value = 'Invitation revoked. Existing accounts keep their access.'
 }) }
@@ -59,7 +61,8 @@ async function copy(value: string) {
 }
 </script>
 <template>
-  <main class="feature-page invitations-page"><OskBrand /><NuxtLink class="feature-back" to="/">← Back to wishes</NuxtLink>
+  <AppShell>
+  <main class="feature-page invitations-page">
     <header class="feature-header"><h1>Invite people</h1><p>Send an email or share an invitation code.</p></header>
     <p v-if="loading" role="status">Loading invitations…</p>
     <p v-else-if="demo" class="note-box">Account invitations need a connected Supabase project and an invitation administrator.</p>
@@ -74,4 +77,5 @@ async function copy(value: string) {
     </template>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p><p v-if="message" class="success-message" role="status">{{ message }}</p>
   </main>
+  </AppShell>
 </template>

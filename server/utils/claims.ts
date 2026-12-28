@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { createError, type H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ClaimData } from '../../shared/claims'
-import { profileName } from '../../shared/profile'
-import { adminDatabase, dbResult } from './database-core'
+import { dbResult } from './database-core'
+import { displayNames } from './profiles'
 import { readJsonBody } from './request-body'
 
 interface ClaimRow {
@@ -35,15 +35,7 @@ export async function claimsRequest(event: H3Event, path: string[], db: Supabase
 async function listClaims(db: SupabaseClient): Promise<ClaimData> {
   const rows = (dbResult(await db.rpc('list_wish_claims')) || []) as ClaimRow[]
   const mine = rows.filter(row => row.mine)
-  const names = new Map<string, string>()
-  const recipients = [...new Set(mine.filter(row => !row.recipient_label && row.recipient_id).map(row => row.recipient_id!))]
-  if (recipients.length) {
-    const admin = adminDatabase()
-    await Promise.all(recipients.map(async recipient => {
-      const { data } = await admin.auth.admin.getUserById(recipient)
-      if (data.user) names.set(recipient, profileName(data.user.user_metadata))
-    }))
-  }
+  const names = await displayNames(mine.filter(row => !row.recipient_label).map(row => row.recipient_id))
   return {
     taken: rows.filter(row => !row.mine && row.item_id).map(row => row.item_id!),
     mine: mine.map(row => ({ id: row.claim_id, item_id: row.item_id, name: row.name, variant: row.variant, bought: row.bought, created_at: row.created_at,

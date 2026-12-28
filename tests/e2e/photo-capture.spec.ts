@@ -11,7 +11,7 @@ test('mobile photo quick add saves details to multiple lists without persisting 
   await section.getByLabel('Take an item photo').setInputFiles({ name: 'item.png', mimeType: 'image/png', buffer: png })
   await expect(section.getByRole('img', { name: 'Your item photo reference' })).toBeVisible()
   await section.getByLabel('Item name', { exact: true }).fill('A beautiful ceramic mug')
-  await section.getByLabel('Variant', { exact: true }).fill('Blue')
+  await section.getByLabel('Size, color, or model', { exact: true }).fill('Blue')
   await section.getByRole('combobox', { name: 'Item category', exact: true }).selectOption('Home')
   await section.getByLabel('A note for later').fill('Seen at the local shop')
   await section.getByRole('checkbox', { name: 'Someday, maybe', exact: true }).check()
@@ -30,7 +30,8 @@ test('mobile photo quick add saves details to multiple lists without persisting 
   await expect(section.getByRole('img')).toHaveCount(0)
   await expect(section.getByLabel('Item name', { exact: true })).toHaveCount(0)
   await page.reload()
-  await page.getByRole('link', { name: 'Back to wishes' }).click()
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await page.getByRole('link', { name: 'Wishes', exact: true }).click()
   await expect(page.getByRole('button', { name: 'A beautiful ceramic mug', exact: true })).toBeVisible()
 })
 

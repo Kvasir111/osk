@@ -15,4 +15,5 @@ function visible() {if(document.visibilityState==='visible')void refresh()}
 onMounted(()=>{window.addEventListener('online',refresh);document.addEventListener('visibilitychange',visible)})
 onBeforeUnmount(()=>{generation++;clearTimeout(timer);window.removeEventListener('online',refresh);document.removeEventListener('visibilitychange',visible)})
 </script>
-<template><NuxtLink v-if="tracking.unread.value>0 && (demo || user)" to="/tracking?tab=alerts" class="price-alert-pill" aria-label="Open price alerts"><WishIcon name="trend" :size="17" />{{ tracking.unread.value }} {{ tracking.unread.value===1?'price alert':'price alerts' }}</NuxtLink></template>
+<!-- Keeps the unread count in the menu current; it has nothing to show itself. -->
+<template><span hidden /></template>

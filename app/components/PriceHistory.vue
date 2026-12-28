@@ -52,7 +52,7 @@ const date = (value: string) => new Date(value).toLocaleDateString('en-US', { mo
         <div class="history-stats"><div><span>Lowest observed</span><strong>{{ context.lowest === null ? 'Not yet known' : money(context.lowest) }}</strong></div><div><span>Typical best price · prior 30 days</span><strong>{{ context.typical === null ? 'Building history' : money(context.typical) }}</strong></div></div>
         <p v-if="context.belowTypical" class="savings-note">Latest saved price is {{ money(context.belowTypical) }} below the typical best price we’ve observed.</p>
         <p v-if="context.isLowest" class="savings-note">The latest saved price matches or beats the lowest price in this history.</p>
-        <p v-if="context.typical === null" class="field-note">We need checks on at least 3 prior days before estimating a typical price. MSRP remains a separate manufacturer baseline.</p>
+        <p v-if="context.typical === null" class="field-note">We need checks on at least 3 prior days before estimating a typical price. The manufacturer’s list price is kept separately.</p>
         <template v-if="chart">
           <label class="history-store">Chart prices<select v-model="store"><option value="all">Best available across stores</option><option v-for="domain in stores" :key="domain" :value="domain">{{ domain }}</option></select></label>
           <p class="field-note">Observed range: {{ money(chart.min) }}–{{ money(chart.max) }}</p>
@@ -63,7 +63,7 @@ const date = (value: string) => new Date(value).toLocaleDateString('en-US', { mo
           </svg>
           <div class="chart-dates"><span>{{ date(points[0]!.date) }}</span><span>{{ date(points.at(-1)!.date) }}</span></div>
         </template>
-        <p v-else class="field-note">No automated price checks recorded for this exact variant yet. Your first successful check will start its history.</p>
+        <p v-else class="field-note">No automated price checks recorded for this exact item yet. Your first successful check will start its history.</p>
         <p class="field-note">Up to the last year and 2,000 checks. “Typical” is the median of each prior day’s lowest observed price over 30 days. Manual entries are excluded. Changing the product name or variant starts a separate comparison. Prices exclude tax and shipping; store coverage can change.</p>
         <details v-if="history.length" class="history-records"><summary>Price records ({{ history.length }})</summary><div class="table-scroll"><table><caption class="sr-only">Recorded prices by store</caption><thead><tr><th scope="col">When / source</th><th scope="col">Store</th><th scope="col">USD</th></tr></thead><tbody><template v-for="record in history" :key="record.id"><tr v-for="(offer, index) in record.offers" :key="record.id + index"><td>{{ date(record.observed_at) }}<small>{{ record.source === 'manual' ? 'Manual entry' : 'Automated price check' }}</small></td><td><a :href="offer.url" target="_blank" rel="noopener noreferrer">{{ offer.retailer }} ↗</a></td><td>{{ money(offer.price_cents) }}</td></tr></template></tbody></table></div></details>
       </template>

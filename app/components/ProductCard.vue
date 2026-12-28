@@ -14,7 +14,7 @@ const checked = computed(() => props.item.checked_at ? new Date(props.item.check
   <article class="product-card">
     <label v-if="selectable" class="wish-selection"><input type="checkbox" :checked="selected" :aria-label="`Select ${item.name}`" @change="$emit('select',item.id)" />Select wish</label>
     <button class="product-art" :class="artwork" :aria-label="`View ${item.name}`" @click="$emit('open', item)">
-      <span v-if="discount" class="sale-tag"><WishIcon name="trend" :size="13" /> {{ discount.percent }}% below MSRP</span>
+      <span v-if="discount" class="sale-tag"><WishIcon name="trend" :size="13" /> {{ discount.percent }}% below list price</span>
       <ProductPicture :product="item" />
     </button>
     <div class="product-info">

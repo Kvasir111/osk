@@ -107,6 +107,7 @@ test('app updates wait for approval, keep an open draft, and preserve queued add
  try {
   await expect(page.getByRole('complementary',{name:'App update',exact:true})).toContainText('update is available')
   await expect(page.getByLabel('Product name',{exact:true})).toHaveValue('Unfinished form stays open')
+  page.once('dialog',dialog=>dialog.accept()) // Confirms discarding the unfinished wish.
   await page.keyboard.press('Escape')
   await page.getByRole('button',{name:'Later',exact:true}).click()
   await expect(page.getByRole('button',{name:'Update & reload',exact:true})).toHaveCount(0)
@@ -171,7 +172,7 @@ test('production PWA reloads offline, queues a new list and wish, then syncs onc
  await expect(page.getByRole('button',{name:'Offline ceramic mug',exact:true})).toBeVisible()
  await page.setViewportSize({width:390,height:844})
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
- await expect(page.locator('.sidebar')).toHaveCSS('transform','matrix(1, 0, 0, 1, -254, 0)')
+ await expect(page.locator('.sidebar')).toBeHidden()
  await page.evaluate(()=>window.scrollTo(0,0))
  await page.screenshot({path:'/tmp/osk-pwa-offline-mobile.png',fullPage:true})
  await page.setViewportSize({width:1280,height:720})
@@ -377,7 +378,7 @@ test('personal targets and alerts reload offline without allowing writes, and ne
  data.tracking.watches.push({id:'private-watch',user_id:owner,item_id:itemId,target_cents:2500,is_met:true,last_price_cents:2000,last_checked_at:now,created_at:now,updated_at:now})
  data.tracking.alerts.push({id:'private-alert',watch_id:'private-watch',user_id:owner,item_id:itemId,name:'My private target book',variant:'Hardcover',price_cents:2000,target_cents:2500,offer,observed_at:now,read_at:null})
  await page.reload()
- await expect(page.getByRole('link',{name:'Open price alerts',exact:true})).toContainText('1 price alert')
+ await expect(page.getByRole('link',{name:'Tracking & alerts 1 unread',exact:true})).toBeVisible()
  await page.waitForFunction(()=>new Promise(resolve=>{
   const request=indexedDB.open('osk-offline-v1',1);request.onsuccess=()=>{const db=request.result;const query=db.transaction('meta').objectStore('meta').get('price-tracking:10000000-0000-4000-8000-000000000001');query.onsuccess=()=>{resolve(query.result?.alerts?.length===1);db.close()}}
  }))
@@ -398,8 +399,8 @@ test('personal targets and alerts reload offline without allowing writes, and ne
  await page.evaluate(value=>localStorage.setItem('sb-qa-auth-token',JSON.stringify(value)),session(other))
  await page.reload()
  await expect(page.locator('.price-alert-row')).toHaveCount(0)
- await expect(page.getByRole('link',{name:'Open price alerts',exact:true})).toHaveCount(0)
- await page.getByRole('button',{name:'Tracking dashboard',exact:true}).click()
+ await expect(page.getByRole('link',{name:'Tracking & alerts',exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'Price checks',exact:true}).click()
  await expect(page.getByText('My private target book',{exact:true})).toHaveCount(0)
  expect(data.tracking.writes).toEqual([owner])
 })

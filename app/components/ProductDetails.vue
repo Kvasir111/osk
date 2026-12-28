@@ -18,7 +18,7 @@ const targetOpen = ref(false)
     <div><span class="eyebrow">{{ item.category }}</span><p class="detail-variant">{{ item.variant }}</p><p v-if="item.notes" class="note-box">{{ item.notes }}</p></div>
     <div v-if="item.priority==='really_want' || item.gift_preferences || (item.status && item.status!=='active')" class="note-box"><strong v-if="item.priority==='really_want'">Really want</strong><p v-if="item.gift_preferences">{{ item.gift_preferences }}</p><p v-if="item.status && item.status!=='active'">{{ item.status==='received'?'Received':'Archived' }} · price checks paused</p></div>
     <ClaimPanel v-if="!shareToken && user" :item="item" />
-    <div v-if="item.msrp_cents" class="baseline-box"><span>Manufacturer MSRP</span><a v-if="item.msrp_source_url" :href="item.msrp_source_url" target="_blank" rel="noopener noreferrer">{{ money(item.msrp_cents) }} <WishIcon name="external" :size="13" /></a><strong v-else>{{ money(item.msrp_cents) }}</strong></div>
+    <div v-if="item.msrp_cents" class="baseline-box"><span>Manufacturer’s list price</span><a v-if="item.msrp_source_url" :href="item.msrp_source_url" target="_blank" rel="noopener noreferrer">{{ money(item.msrp_cents) }} <WishIcon name="external" :size="13" /></a><strong v-else>{{ money(item.msrp_cents) }}</strong></div>
     <div class="section-label"><span>{{ sorted.length }} STORE {{ sorted.length === 1 ? 'OFFER' : 'OFFERS' }}</span><span>USD · before tax &amp; shipping</span></div>
     <p v-if="!sorted.length" class="empty-inline">No prices yet. Add a store or check again later.</p>
     <a v-for="(offer, index) in sorted" :key="offer.url + index" :href="offer.url" target="_blank" rel="noopener noreferrer" class="store-offer">
@@ -26,7 +26,7 @@ const targetOpen = ref(false)
       <div class="offer-price"><strong>{{ money(offer.price_cents) }}</strong><WishIcon name="external" :size="15" /></div>
     </a>
     <p class="field-note">{{ demo ? 'These are sample offers, not live prices.' : item.checked_at ? `Recorded prices checked ${new Date(item.checked_at).toLocaleString('en-US')}. Confirm the exact model, seller, eligibility, and final price at checkout.` : 'Manually entered prices. Confirm the exact model and final price at checkout.' }}</p>
-    <p v-if="discount" class="savings-note">{{ money(discount.cents) }} below MSRP.</p>
+    <p v-if="discount" class="savings-note">{{ money(discount.cents) }} below the manufacturer’s list price.</p>
     <details v-if="!shareToken && (user || localDemo)" class="detail-disclosure" @toggle="targetOpen=($event.target as HTMLDetailsElement).open"><summary>Target price &amp; alerts</summary><LazyTargetPrice v-if="targetOpen" :item="item" /></details>
     <details class="detail-disclosure" @toggle="historyOpen=($event.target as HTMLDetailsElement).open"><summary>Price history</summary><LazyPriceHistory v-if="historyOpen" :item="item" :demo="demo" :share-token="shareToken" /></details>
     <details class="detail-disclosure" :open="item.refresh_status==='failed'"><summary>Price check status<span v-if="item.refresh_status==='failed'" class="mini-badge">Needs attention</span></summary><PriceCheckStatus :item="item" :demo="demo" /><button v-if="editable && !demo && !item.pending_sync" class="secondary-button" @click="$emit('repair')">Fix price tracking</button></details>

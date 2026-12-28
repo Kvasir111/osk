@@ -9,7 +9,7 @@ import { searchProducts } from '../utils/product-search'
 import { refreshItem } from '../utils/refresh-prices'
 import { listSchema, newListSchema, productSchema, priceCheckSchema, publicUrl, wishDetailsSchema, transferSchema } from '../../shared/validation'
 import { AVATAR_BUCKET, profileSchema, ownedAvatarPath } from '../../shared/profile'
-import { prepareAvatar, profileForUser } from '../utils/profiles'
+import { displayNames, prepareAvatar, profileForUser } from '../utils/profiles'
 
 import { familyRequest } from '../utils/families'
 import { claimsRequest } from '../utils/claims'
@@ -22,7 +22,7 @@ import { dispatchItemPicture } from '../utils/product-images'
 import { researchTasks } from '../utils/progressive-search'
 import { dispatchSearchJob, approveSearchItem } from '../utils/search-jobs'
 import { captureQuery } from '../../shared/capture'
-import { accountInvitationRequest, redeemAccountInvitation } from '../utils/account-invitations'
+import { accountInvitationRequest, canInviteAccounts, redeemAccountInvitation } from '../utils/account-invitations'
 import { createOfflineItem, createOfflineList } from '../utils/offline-create'
 import { stalledSearch } from '../../shared/search-progress'
 import { aiResearchEnabled } from '../utils/research-mode'
@@ -70,14 +70,15 @@ export default defineEventHandler(async event => {
     if (resource === 'santa') return await santaRequest(event, path, db, user)
     if (resource === 'account-invitations') return await accountInvitationRequest(event, path, user)
     if (resource === 'families' || resource === 'family-join') return await familyRequest(event, path, db, user)
+    const ownProfile = async (admin: ReturnType<typeof adminDatabase>, account = user) => ({ ...await profileForUser(admin, account), can_invite: canInviteAccounts(user) })
     if (resource === 'profile' && path.length === 1) {
       const admin = adminDatabase()
-      if (method === 'GET') return profileForUser(admin, user)
+      if (method === 'GET') return ownProfile(admin)
       if (method === 'PATCH') {
         const input = profileSchema.parse(await readJsonBody(event))
         const { data, error } = await admin.auth.admin.updateUserById(user.id, { user_metadata: input })
         if (error || !data.user) throw createError({ statusCode: 400, statusMessage: 'Your name could not be saved. Please try again.' })
-        return profileForUser(admin, data.user)
+        return ownProfile(admin, data.user)
       }
     }
     if (resource === 'profile' && id === 'avatar' && path.length === 2) {
@@ -95,7 +96,7 @@ export default defineEventHandler(async event => {
           throw createError({ statusCode: 400, statusMessage: 'Your picture could not be saved. Please try again.' })
         }
         if (oldPath) await bucket.remove([oldPath])
-        return profileForUser(admin, data.user)
+        return ownProfile(admin, data.user)
       }
       if (method === 'DELETE') {
         if (oldPath) {
@@ -104,7 +105,7 @@ export default defineEventHandler(async event => {
         }
         const { data, error } = await admin.auth.admin.updateUserById(user.id, { user_metadata: { osk_avatar_path: null } })
         if (error || !data.user) throw createError({ statusCode: 400, statusMessage: 'Your profile could not be updated. Please try again.' })
-        return profileForUser(admin, data.user)
+        return ownProfile(admin, data.user)
       }
     }
     const ownerList = async (listId: string) => {
@@ -122,7 +123,9 @@ export default defineEventHandler(async event => {
       if (method === 'GET') {
         const lists = dbResult(await db.from('wish_lists').select('*').order('created_at', { ascending: true }))
         const memberships = dbResult(await db.from('list_members').select('list_id,role').eq('user_id', user.id))
-        return { lists, memberships, user_id: user.id }
+        // Row-level security already limits these lists to ones the caller may open.
+        const names = await displayNames((lists || []).map(list => list.owner_id).filter(owner => owner !== user.id))
+        return { lists: (lists || []).map(list => names.has(list.owner_id) ? { ...list, owner_name: names.get(list.owner_id) } : list), memberships, user_id: user.id }
       }
       if (method === 'POST') {
         const { client_id, ...input } = newListSchema.extend({ client_id: uuid.optional() }).parse(await readJsonBody(event))

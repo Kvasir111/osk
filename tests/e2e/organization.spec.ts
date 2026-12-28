@@ -4,7 +4,7 @@ async function add(page: import('@playwright/test').Page, name:string, price?:st
   await page.getByRole('button',{name:'Add a wish',exact:true}).click()
   await page.getByLabel('Product name',{exact:true}).fill(name)
   if(price) {
-    await page.getByLabel('Product URL',{exact:true}).fill(`https://shop.example.com/${name.toLowerCase().replaceAll(' ','-')}`)
+    await page.getByRole('dialog').getByLabel('Product link',{exact:true}).fill(`https://shop.example.com/${name.toLowerCase().replaceAll(' ','-')}`)
     await page.getByLabel('Price in USD',{exact:true}).fill(price)
   }
 }
@@ -25,7 +25,7 @@ test('simple adds, saved search, quick edits, gift preferences and received/arch
   await expect(page.locator('.product-card')).toHaveCount(0)
   await page.getByLabel('Max price (USD)').fill('50')
   await page.getByLabel('Quick edit A northern lamp',{exact:true}).click()
-  await page.getByLabel('Exact variant').fill('Large')
+  await page.getByLabel('Size, color, or model').fill('Large')
   await page.getByLabel('shop.example.com price in USD').fill('39.99')
   await page.getByLabel('A note for your people').fill('For the reading nook')
   await page.getByRole('button',{name:'Save quick changes',exact:true}).click()

@@ -39,10 +39,10 @@ test('switching to link preview and back preserves the manual draft and entered 
   await page.getByRole('button',{name:'Add a wish',exact:true}).click()
   const name='A long product name with an exact color and model for the reading room'
   await page.getByLabel('Product name',{exact:true}).fill(name)
-  await page.getByLabel('Product URL',{exact:true}).fill('https://shop.example.com/lamp')
+  await page.getByRole('dialog').getByLabel('Product link',{exact:true}).fill('https://shop.example.com/lamp')
   await page.getByLabel('Price in USD',{exact:true}).fill('125.50')
   await page.getByLabel('A note for your people').fill('Please keep this note')
-  await page.getByRole('button',{name:'Use a product link',exact:true}).click()
+  await page.getByRole('button',{name:'Fill in from link',exact:true}).click()
   await expect(page.getByLabel('Product link to read')).toHaveValue('https://shop.example.com/lamp')
   await page.getByRole('button',{name:'Enter details manually from this link',exact:true}).click()
   await expect(page.getByLabel('Product name',{exact:true})).toHaveValue(name)

@@ -86,7 +86,7 @@ onBeforeUnmount(releasePhoto)
           <fieldset class="photo-item-fields form-stack" :disabled="saving || saved.length > 0">
             <legend class="sr-only">Item details</legend>
             <label>Item name<input v-model="name" required maxlength="200" placeholder="What caught your eye?" /></label>
-            <div class="form-row"><label>Variant<input v-model="variant" maxlength="200" placeholder="Model, size, color…" /></label><label>Item category<select v-model="category"><option>Tech</option><option>Home</option><option>Style</option><option>Books</option><option>Outdoors</option><option>Other</option></select></label></div>
+            <div class="form-row"><label>Size, color, or model<input v-model="variant" maxlength="200" placeholder="e.g. Medium, navy" /></label><label>Item category<select v-model="category"><option>Tech</option><option>Home</option><option>Style</option><option>Books</option><option>Outdoors</option><option>Other</option></select></label></div>
             <label>A note for later<textarea v-model="notes" maxlength="2000" rows="2" placeholder="Store, shelf price, or a little reminder…" /></label>
           </fieldset>
           <fieldset class="photo-list-choices"><legend>Add to your lists</legend><label v-for="list in lists" :key="list.id"><input v-model="selected" type="checkbox" :value="list.id" :disabled="saving || saved.includes(list.id)" /><span>{{ list.name }}{{ saved.includes(list.id) ? ' · Added' : '' }}</span></label></fieldset>

@@ -44,6 +44,7 @@ test('admin can email invitations, generate a code, resend, and revoke on mobile
  await page.getByRole('button',{name:'Generate invitation code'}).click()
  await expect(page.getByLabel('Invitation code',{exact:true})).toHaveValue(code)
  await expect(page.getByRole('button',{name:'Copy invitation link'})).toBeVisible()
+ page.once('dialog',dialog=>dialog.accept())
  await page.locator('.account-invitation-row').filter({hasText:'Invitation code'}).getByRole('button',{name:'Revoke',exact:true}).click()
  await expect(page.locator('.account-invitation-row').filter({hasText:'Invitation code'})).toContainText('Revoked')
  await page.emulateMedia({colorScheme:'dark'})
