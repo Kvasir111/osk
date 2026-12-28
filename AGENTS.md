@@ -4,7 +4,7 @@
 
 ## Development
 
-- Use Node 24 (`.nvmrc`) and pnpm, pinned in `package.json`. Keep `pnpm-lock.yaml`; do not introduce another package manager's lockfile.
+- Use Node 26 (`.nvmrc`) and pnpm, pinned in `package.json`. Keep `pnpm-lock.yaml`; do not introduce another package manager's lockfile.
 - Install with `pnpm install --frozen-lockfile`; start with `pnpm run dev`.
 - Preserve existing `.env` values. Copy `.env.example` only when `.env` does not exist. Never print, commit, or include credentials or auth callback tokens in logs or screenshots.
 - Keep changes focused and follow existing components, validation, and utility patterns.

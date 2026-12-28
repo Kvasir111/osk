@@ -32,7 +32,7 @@ Uploads accept JPG, PNG, and WebP up to 3 MB and 20 megapixels. The server decod
 
 ## Run locally
 
-Use Node 24 (see `.nvmrc`) and the pnpm version pinned in `package.json`.
+Use Node 26 (see `.nvmrc`) and the pnpm version pinned in `package.json`.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -48,7 +48,7 @@ Without Supabase configuration, the app runs an explicitly labeled local demo. S
 
 ### Dependency maintenance · December 13, 2026
 
-The app is validated with Node 24.24.0, pnpm 12.29.0, Nuxt 4.7.1, Vue 3.5.47, Tailwind 4.3.5, TypeScript 6.0.3, and Vitest 5.1.2. SDKs, browser tooling, Netlify packaging, image processing, and the ephemeral PGlite test database are also updated and locked. Production Supabase schema and the disabled-by-default AI setting are unchanged.
+The app is validated with Node 26.15.1, pnpm 12.29.0, Nuxt 4.7.1, Vue 3.5.47, Tailwind 4.3.5, TypeScript 6.0.3, and Vitest 5.1.2. SDKs, browser tooling, Netlify packaging, image processing, and the ephemeral PGlite test database are also updated and locked. Production Supabase schema and the disabled-by-default AI setting are unchanged.
 
 Two version boundaries are intentional:
 

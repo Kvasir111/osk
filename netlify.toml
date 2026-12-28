@@ -2,7 +2,7 @@
   command = "pnpm run build"
   publish = "dist"
 [build.environment]
-  NODE_VERSION = "24"
+  NODE_VERSION = "26"
   NITRO_PRESET = "netlify"
   # Model identifiers are public configuration, not credentials.
   SECRETS_SCAN_OMIT_KEYS = "OPENAI_MODEL"

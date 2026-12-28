@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": ">=24.24.0"
+    "node": ">=26.15.1"
   },
   "scripts": {
     "dev": "nuxt dev",
@@ -35,7 +35,7 @@
     "@netlify/functions": "7.1.1",
     "@netlify/zip-it-and-ship-it": "16.9.2",
     "@playwright/test": "1.66.1",
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "typescript": "6.0.3",
     "vitest": "5.1.2",
     "vue-tsc": "3.4.5"
