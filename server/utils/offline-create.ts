@@ -15,7 +15,7 @@ export async function createOfflineItem(db: SupabaseClient, id: string, listId: 
   }
   return dbResult(result)
 }
-export async function createOfflineList(db: SupabaseClient, id: string, ownerId: string, input: Pick<WishList, 'name' | 'description' | 'occasion'>) {
+export async function createOfflineList(db: SupabaseClient, id: string, ownerId: string, input: Pick<WishList, 'name' | 'description' | 'occasion' | 'managed_for'>) {
   const result = await db.from('wish_lists').insert({ ...input, id, owner_id: ownerId }).select().single()
   if (result.error?.code === '23505') {
     const existing = dbResult(await db.from('wish_lists').select('*').eq('id', id).eq('owner_id', ownerId).maybeSingle())

@@ -59,6 +59,8 @@
 
 - `supabase/tracking-alerts.sql` adds personal targets and in-app alerts. Keep target/alert reads account-scoped and dependent on current list access. Only successful service-role observations may notify; manual writes, failed checks, and copied prices must never alert.
 
+- `supabase/gift-claims.sql` adds secret gift claims, after `tracking-alerts.sql`. Owners must never see or infer claims on their own lists: check access before claim state, never warn on deletion, and keep claims off `wish_items` and public share links. Never tell givers who else claimed (it can reveal Secret Santa draws). `managed_for` is set only at list creation, because enabling it later would expose existing claims. Keep claims out of offline storage.
+
 ## Offline and PWA behavior
 
 - Keep cached data and queued additions scoped to the authenticated account. Do not copy auth tokens into IndexedDB or show/sync one account's drafts under another account.

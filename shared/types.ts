@@ -41,6 +41,7 @@ export interface WishList {
   name: string
   description: string
   occasion: 'everyday' | 'christmas' | 'birthday' | 'other'
+  managed_for?: string | null
   created_at: string
   share_token: string | null
 }

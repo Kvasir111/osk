@@ -36,6 +36,7 @@ export function useAccount() {
     clearNuxtState('product-search-jobs')
     clearNuxtState('wish-lists')
     clearNuxtState('wish-items')
+    for (const key of ['claim-data', 'claim-owner', 'claim-loaded', 'claim-failed']) clearNuxtState(key)
     profileRevision.value++
     clearNuxtState('profile-owner')
     clearNuxtState('account-profile')

@@ -39,6 +39,8 @@ export const listSchema = z.object({
   name: z.string().trim().min(1).max(100), description: z.string().trim().max(500).default(''),
   occasion: z.enum(['everyday', 'christmas', 'birthday', 'other']).default('everyday'),
 })
+// Creation only: turning this on later would let an owner uncover existing gift claims.
+export const newListSchema = listSchema.extend({ managed_for: z.string().trim().min(1).max(100).optional() })
 
 export const priceCheckSchema = z.object({
   warnings: z.array(z.string().max(1000)).max(12).default([]),
