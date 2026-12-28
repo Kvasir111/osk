@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test('family hubs keep lists private until shared and persist local changes', async ({ page }) => {
+  page.on('dialog', dialog => dialog.accept())
   await page.goto('/family')
   await page.getByLabel('New family name').fill('Rowe family')
   await page.getByRole('button', { name: 'Create family', exact: true }).click()
@@ -15,6 +16,8 @@ test('family hubs keep lists private until shared and persist local changes', as
   await expect(page.locator('.family-list-row')).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('button', { name: 'People', exact: true }).click()
+  await page.getByText('Family settings', { exact: true }).click()
   await page.getByLabel('Family name', { exact: true }).fill('Christmas crew')
   await page.getByRole('button', { name: 'Save family name', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Christmas crew', exact: true })).toBeVisible()
@@ -25,9 +28,9 @@ test('quick capture preserves the product URL in its manual fallback and saves t
   await expect(page.getByLabel('Product link', { exact: true })).toHaveValue('https://books.example.com/book?variant=hardcover')
   await page.getByLabel('Save to wishlist').selectOption({ label: 'Someday, maybe' })
   await page.getByRole('button', { name: 'Enter details manually from this link' }).click()
-  await expect(page.getByLabel('Product URL', { exact: true })).toHaveValue('https://books.example.com/book?variant=hardcover')
+  await expect(page.getByRole('dialog').getByLabel('Product link', { exact: true })).toHaveValue('https://books.example.com/book?variant=hardcover')
   await page.getByLabel('Product name', { exact: true }).fill('A captured book')
-  await page.getByLabel('Exact variant').fill('Hardcover')
+  await page.getByLabel('Size, color, or model').fill('Hardcover')
   await page.getByLabel('Price in USD', { exact: true }).fill('18.50')
   await page.getByRole('button', { name: 'Add to wishlist', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('A captured book added to Someday, maybe.')

@@ -42,6 +42,8 @@ export interface WishList {
   description: string
   occasion: 'everyday' | 'christmas' | 'birthday' | 'other'
   managed_for?: string | null
+  // Set by the server on lists that belong to someone else.
+  owner_name?: string
   created_at: string
   share_token: string | null
 }

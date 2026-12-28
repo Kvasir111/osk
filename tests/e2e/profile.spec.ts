@@ -16,7 +16,7 @@ test('profile name and picture persist and appear in the account link', async ({
   await page.reload()
   await expect(page.getByLabel('Your name', { exact: true })).toHaveValue('Ólafur Jónsson')
   await expect(page.locator('.profile-picture-row img')).toBeVisible()
-  await page.getByRole('link', { name: 'Back to your wishes' }).click()
+  await page.getByRole('link', { name: 'Wishes', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Edit your profile' })).toContainText('Ólafur Jónsson')
   await expect(page.locator('.account-profile-link img')).toBeVisible()
   await page.getByRole('link', { name: 'Edit your profile' }).click()

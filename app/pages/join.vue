@@ -6,7 +6,7 @@ const email = ref('')
 const busy = ref(false)
 const sent = ref(false)
 const error = ref('')
-useHead({ meta: [{ name: 'robots', content: 'noindex, nofollow' }, { name: 'referrer', content: 'no-referrer' }] })
+useHead({ title: 'Join · Ósk', meta: [{ name: 'robots', content: 'noindex, nofollow' }, { name: 'referrer', content: 'no-referrer' }] })
 onMounted(() => {
   // A fragment never reaches server access logs. Remove it from browser history too.
   code.value = new URLSearchParams(location.hash.slice(1)).get('code') || ''
@@ -25,7 +25,7 @@ async function redeem() {
 }
 </script>
 <template>
-  <main class="auth-page"><OskBrand /><section class="auth-card"><span class="eyebrow">YOU’RE INVITED</span><h1>A few good wishes.<br /><em>And your people.</em></h1><p>Enter your invitation code and email to join Ósk. We’ll email a secure link so you can set up your profile.</p>
+  <main class="auth-page"><PublicHeader /><section class="auth-card"><span class="eyebrow">YOU’RE INVITED</span><h1>A few good wishes.<br /><em>And your people.</em></h1><p>Enter your invitation code and email to join Ósk. We’ll email a secure link so you can set up your profile.</p>
     <p v-if="demo" class="note-box">Invitations aren’t available in the local demo.</p>
     <p v-else-if="sent" class="success-message" role="status">Check your inbox for your invitation or sign-in link. Open it to verify your email and finish joining.</p>
     <form v-else class="form-stack" @submit.prevent="redeem"><label>Invitation code<input v-model="code" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" /></label><label>Your email<input v-model="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" /></label><p class="field-note">Codes expire after seven days and are tied to the first email that uses them.</p><button class="primary-button full" :disabled="busy">{{ busy ? 'Sending your link…' : 'Accept invitation' }}<WishIcon name="arrow" :size="17" /></button></form>

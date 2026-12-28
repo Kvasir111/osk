@@ -12,7 +12,10 @@ const message = ref('')
 const members = ref<{ user_id: string; role: string; email: string; display_name: string; avatar_url: string | null }[]>([])
 const shareUrl = computed(() => token.value ? `${location.origin}/share/${token.value}` : '')
 async function run(fn: () => Promise<void>) { busy.value = true; error.value = ''; message.value = ''; try { await fn() } catch (e: any) { error.value = e.data?.statusMessage || 'Could not update sharing.' } finally { busy.value = false } }
-function sharing(enabled: boolean, rotate = false) { run(async () => {
+function sharing(enabled: boolean, rotate = false) {
+  if (rotate && !confirm('Replace this link? The current one stops working for everyone who has it.')) return
+  if (!enabled && !confirm('Turn off link sharing? The link stops working. People you invited keep their access.')) return
+  run(async () => {
   const data = await api<{ token: string | null }>(`/api/lists/${props.list.id}/share`, { method: 'POST', body: { enabled, rotate } })
   token.value = data.token; emit('updated', data.token)
 }) }
@@ -22,11 +25,13 @@ function makeInvite() { run(async () => {
 }) }
 async function copy(value: string) { try { await navigator.clipboard.writeText(value); message.value = 'Link copied.' } catch { message.value = 'Select the link above to copy it.' } }
 onMounted(async () => { if (!demo) { try { members.value = await api(`/api/lists/${props.list.id}/members`) } catch { error.value = 'Could not load collaborators.' } } })
-function removeMember(userId: string) { run(async () => {
+function removeMember(userId: string, name: string) {
+  if (!confirm(`Remove ${name}’s access to “${props.list.name}”? If you also share it in a family hub with them, they can still see it there.`)) return
+  run(async () => {
   await api(`/api/lists/${props.list.id}/members`, { method: 'DELETE', body: { user_id: userId } })
   members.value = members.value.filter(m => m.user_id !== userId)
 }) }
-function revokeInvites() { run(async () => { await api(`/api/lists/${props.list.id}/invite`, { method: 'DELETE' }); invite.value = ''; message.value = 'All outstanding invitations revoked. Existing members keep their access.' }) }
+function revokeInvites() { if (!confirm('Revoke all outstanding invitations? Unused links stop working. People who already joined keep their access.')) return; run(async () => { await api(`/api/lists/${props.list.id}/invite`, { method: 'DELETE' }); invite.value = ''; message.value = 'All outstanding invitations revoked. Existing members keep their access.' }) }
 </script>
 <template>
   <div class="form-stack">
@@ -41,7 +46,7 @@ function revokeInvites() { run(async () => { await api(`/api/lists/${props.list.
     <div class="form-row"><label>Access<select v-model="inviteRole"><option value="viewer">Can view only</option><option value="editor">Can add, edit, and remove items</option></select></label><button class="primary-button self-end" :disabled="busy || demo" @click="makeInvite">Create invite</button></div>
     <div v-if="invite" class="copy-row"><input :value="invite" readonly aria-label="Collaboration invitation link" @focus="($event.target as HTMLInputElement).select()" /><button class="secondary-button" @click="copy(invite)">Copy</button></div>
     <button class="text-button danger" :disabled="busy || demo" @click="revokeInvites">Revoke all outstanding invitations</button>
-    <div v-if="members.length"><span class="eyebrow">COLLABORATORS</span><div v-for="member in members" :key="member.user_id" class="member-row"><div class="collaborator-identity"><UserAvatar :name="member.display_name || member.email || 'Family member'" :src="member.avatar_url" /><div><strong>{{ member.display_name || member.email || 'Family member' }}</strong><span>{{ member.role }}{{ member.display_name && member.email ? ` · ${member.email}` : '' }}</span></div></div><button class="text-button danger" :disabled="busy" @click="removeMember(member.user_id)">Remove access</button></div></div>
+    <div v-if="members.length"><h3 class="section-heading">Who has access</h3><div v-for="member in members" :key="member.user_id" class="member-row"><div class="collaborator-identity"><UserAvatar :name="member.display_name || member.email || 'Family member'" :src="member.avatar_url" /><div><strong>{{ member.display_name || member.email || 'Family member' }}</strong><span>{{ member.role === 'editor' ? 'Can edit' : 'View only' }}{{ member.display_name && member.email ? ` · ${member.email}` : '' }}</span></div></div><button class="text-button danger" :disabled="busy" @click="removeMember(member.user_id, member.display_name || member.email || 'this person')">Remove access</button></div></div>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p><p v-if="message" class="success-message" role="status">{{ message }}</p>
   </div>
 </template>

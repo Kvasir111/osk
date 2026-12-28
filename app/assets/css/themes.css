@@ -6,6 +6,8 @@
   --osk-surface-soft: #e3e9e8;
   --osk-surface-active: #d4dfe0;
   --osk-border: #d8e1df;
+  --osk-field-border: #74878b;
+  --osk-placeholder: #62757b;
   --osk-text-strong: #293f47;
   --osk-text-muted: #4c6067;
   --osk-text-subtle: #4e6269;
@@ -34,6 +36,8 @@
   --osk-surface-soft: #25373d;
   --osk-surface-active: #314951;
   --osk-border: #354950;
+  --osk-field-border: #6f8a92;
+  --osk-placeholder: #869ca3;
   --osk-text-strong: #e0e9e8;
   --osk-text-muted: #aabdc1;
   --osk-text-subtle: #9eb3b9;
@@ -66,17 +70,17 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 34px;
+  min-height: 44px;
   padding: 7px 10px;
   border: 1px solid var(--osk-border);
   border-radius: 6px;
   background: var(--osk-surface);
+  align-self: flex-start;
   color: var(--osk-text-muted);
-  font-size: 11px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .theme-toggle:hover { background: var(--osk-surface-soft); }
-.theme-toggle-global { position: fixed; top: 20px; right: 24px; z-index: 25; }
 .theme-switch { width: 24px; height: 14px; padding: 2px; border-radius: 10px; background: var(--osk-border); }
 .theme-switch > span { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--osk-text-muted); }
 .theme-toggle[aria-pressed='true'] .theme-switch { background: var(--osk-accent); }

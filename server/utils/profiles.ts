@@ -1,6 +1,7 @@
 import { createError } from 'h3'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { AVATAR_MAX_BYTES, AVATAR_BUCKET, ownedAvatarPath, profileName, type Profile } from '../../shared/profile'
+import { adminDatabase } from './database-core'
 
 export async function profileForUser(admin: SupabaseClient, user: User): Promise<Profile> {
   const path = ownedAvatarPath(user.id, user.user_metadata.osk_avatar_path)
@@ -10,6 +11,23 @@ export async function profileForUser(admin: SupabaseClient, user: User): Promise
     avatar_url = data?.signedUrl || null
   }
   return { display_name: profileName(user.user_metadata), avatar_url, email: user.email || '' }
+}
+
+// Display names only, for people the caller already shares a list with. A name that
+// can't be read is left out, so it never blocks the lists or gifts it belongs to.
+export async function displayNames(ids: (string | null)[]) {
+  const names = new Map<string, string>()
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))]
+  if (!wanted.length) return names
+  const admin = adminDatabase()
+  await Promise.all(wanted.map(async id => {
+    try {
+      const { data } = await admin.auth.admin.getUserById(id)
+      const name = data.user ? profileName(data.user.user_metadata) : ''
+      if (name) names.set(id, name)
+    } catch { /* The caller shows a neutral label instead. */ }
+  }))
+  return names
 }
 
 export async function prepareAvatar(input: Buffer) {

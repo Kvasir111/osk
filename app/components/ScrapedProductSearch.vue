@@ -71,7 +71,7 @@ function approve(product: ProductDraft) {
       </div>
       <p v-if="!result.products.length" class="empty-inline">No reliable details were found. Keep the link and enter the wish manually.</p>
       <article v-for="(product, index) in result.products" :key="index" class="search-result"><div class="result-header"><div><span class="eyebrow">{{ product.category }}</span><h3>{{ product.name }}</h3><p class="muted">{{ product.variant }}</p></div><div class="search-product-picture"><ProductPicture :product="product" /></div></div>
-        <p class="field-note">{{ product.msrp_cents ? `Manufacturer MSRP: ${money(product.msrp_cents)}` : 'Manufacturer MSRP unknown' }}</p>
+        <p class="field-note">{{ product.msrp_cents ? `Manufacturer’s list price: ${money(product.msrp_cents)}` : 'Manufacturer’s list price unknown' }}</p>
         <div v-for="offer in product.offers" :key="offer.url" class="result-offer"><a :href="offer.url" target="_blank" rel="noopener noreferrer">{{ offer.retailer }} ↗</a><strong>{{ money(offer.price_cents) }}</strong><small>{{ offer.shipping_note }}</small></div>
         <p v-if="!product.offers.length" class="field-note">No price verified. You can still save this product.</p>
         <button class="primary-button full" :disabled="saving" @click="approve(product)">{{ saving ? 'Adding…' : 'Approve & add to list' }}</button>

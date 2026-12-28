@@ -4,6 +4,7 @@ export interface Profile {
   display_name: string
   avatar_url: string | null
   email: string
+  can_invite?: boolean
 }
 export const profileSchema = z.object({ display_name: z.string().trim().min(1, 'Enter your name.').max(100, 'Use 100 characters or fewer.') })
 export const AVATAR_MAX_BYTES = 3 * 1024 * 1024

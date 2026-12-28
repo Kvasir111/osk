@@ -21,6 +21,7 @@ const paths: Record<string, string> = {
   box: 'm3 7 9-5 9 5v10l-9 5-9-5V7Zm0 0 9 5 9-5M12 12v10M7 5l10 5',
   user: 'M20 21v-2a7 7 0 0 0-14 0v2M17 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   logout: 'M9 3H3v18h6m6-14 5 5-5 5m-7-5h12',
+  mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
   menu: 'M4 6h16M4 12h16M4 18h16',
 }
 </script>

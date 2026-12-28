@@ -1,4 +1,4 @@
-import type { ProductDraft, WishItem } from './types'
+import type { ProductDraft, WishItem, WishList } from './types'
 import { bestOffer } from './pricing'
 
 export function wishUrl(value: string) {
@@ -42,4 +42,9 @@ export function priceEvidenceChanged(previous: ProductDraft, next: ProductDraft)
   const evidence = (product: ProductDraft) => [product.name, product.variant, product.msrp_cents, product.msrp_source_url,
     product.offers.map(o => [o.retailer,o.url,o.price_cents,o.seller_type,o.us_shipping,o.availability,o.shipping_note])]
   return JSON.stringify(evidence(previous)) !== JSON.stringify(evidence(next))
+}
+
+// Two people often have a list called "Christmas", so names alone can be ambiguous.
+export function listLabel(list: Pick<WishList, 'name' | 'owner_name' | 'managed_for'>) {
+  return list.owner_name ? `${list.name} (${list.owner_name})` : list.managed_for ? `${list.name} (for ${list.managed_for})` : list.name
 }

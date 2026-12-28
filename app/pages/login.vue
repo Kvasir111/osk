@@ -12,7 +12,7 @@ const error = ref('')
 const finished = ref(false)
 const recovering = computed(() => recovery.value || route.query.mode === 'recovery')
 const next = computed(() => typeof route.query.next === 'string' && /^(?:\/profile|\/gifts|\/invitations|\/invite\/[a-f0-9-]{36}|\/family(?:\/invite\/[a-f0-9-]{36})?|\/capture(?:\?.*)?)$/.test(route.query.next) ? route.query.next : '/')
-useHead({ meta: [{ name: 'robots', content: 'noindex, nofollow' }, { name: 'referrer', content: 'no-referrer' }] })
+useHead({ title: 'Sign in · Ósk', meta: [{ name: 'robots', content: 'noindex, nofollow' }, { name: 'referrer', content: 'no-referrer' }] })
 onMounted(() => {
   const fragment = new URLSearchParams(route.hash.slice(1))
   if (['access_token', 'refresh_token', 'error'].some(key => fragment.has(key))) return navigateTo({ path: route.path, query: route.query, hash: '' }, { replace: true })
@@ -53,7 +53,7 @@ async function signIn() {
 }
 </script>
 <template>
-  <main class="auth-page"><OskBrand /><section class="auth-card"><span class="eyebrow">A FEW GOOD WISHES</span><h1>Your wishes.<br /><em>Thoughtfully kept.</em></h1><p>A place to keep the things you love, and share a few hints with the people who love you.</p>
+  <main class="auth-page"><PublicHeader /><section class="auth-card"><span class="eyebrow">A FEW GOOD WISHES</span><h1>Your wishes.<br /><em>Thoughtfully kept.</em></h1><p>A place to keep the things you love, and share a few hints with the people who love you.</p>
     <div v-if="demo" class="form-stack"><div class="note-box">You’re viewing the local demo. Lists you create are saved in this browser. Accounts, sharing, live product search, and daily price checks become available after setup.</div><NuxtLink class="primary-button full" to="/">Explore the demo<WishIcon name="arrow" :size="17" /></NuxtLink></div>
     <div v-else-if="recovering" class="form-stack">
       <h2>Set your password</h2>

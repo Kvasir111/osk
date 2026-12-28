@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ProductDraft, PriceCheckDetails } from '../../shared/types'
+import { listLabel } from '../../shared/wishes'
 import { captureUrl, sharedCapture } from '../../shared/capture'
 const { user, demo } = useAccount()
 const store = useWishlists()
@@ -21,7 +22,7 @@ watch(() => route.fullPath, () => {
   url.value = incoming.value.url; sharedTitle.value = incoming.value.title
   lookup.value = ''; resumeId.value = ''; manual.value = false; error.value = ''; success.value = ''
 })
-useHead({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] })
+useHead({ title: 'Add from a link or photo · Ósk', meta: [{ name: 'robots', content: 'noindex, nofollow' }] })
 onMounted(async () => {
   if (!demo && !user.value) { await navigateTo({ path: '/login', query: { next: route.fullPath } }); return }
   try {
@@ -54,12 +55,14 @@ async function approve(product: ProductDraft, checkedAt: string | null = null, d
 }
 </script>
 <template>
-  <main class="feature-page capture-page"><OskBrand /><NuxtLink to="/" class="feature-back">← Back to wishes</NuxtLink><header class="feature-header"><h1>Quick capture</h1><p>Save a link or use a photo as a reminder.</p></header>
+  <AppShell>
+  <main class="feature-page capture-page"><header class="feature-header"><h1>Add from a link or photo</h1><p>Paste a product link, or use a photo as a reminder.</p></header>
     <p v-if="incoming.received && !success" class="note-box" role="status">{{ incoming.url ? 'Shared link received. Choose a list, then review the product or enter its details.' : 'This share did not include a public HTTPS product link. Copy the product link from your browser and paste it below.' }}</p>
-    <details class="feature-panel form-stack"><summary>Save from your phone’s share menu</summary><p class="field-note">On supported Android browsers, install Ósk, then open a product page, tap Share, and choose Ósk. You’ll choose a list and review before saving. If Ósk doesn’t appear, reopen or reinstall the updated app.</p><p class="field-note">On iPhone, iPad, or other browsers, choose Copy Link in the share menu, open Ósk → Quick capture, and paste it below. While offline, enter details manually; the wish will sync when you’re back online. Shared titles are suggestions, not verified product details.</p></details>
+    <section class="feature-panel form-stack"><p v-if="loading" role="status">Loading your lists…</p><template v-else><form class="form-stack" @submit.prevent="find"><label>Save to wishlist<select v-model="chosenList" required><option value="" disabled>Choose a list</option><option v-for="list in editableLists" :key="list.id" :value="list.id">{{ listLabel(list) }}</option></select></label><label>Product link<input v-model="url" type="url" required maxlength="2048" placeholder="https://store.com/product" /></label><button class="primary-button" :disabled="!chosenList || saving">Preview product & price<WishIcon name="arrow" :size="17" /></button><button type="button" class="text-button" :disabled="!chosenList || saving" @click="manually()">Enter details manually from this link</button></form><p v-if="!editableLists.length" class="note-box"><NuxtLink to="/">Create a wishlist first →</NuxtLink></p><p class="field-note">Review the item before saving. If lookup fails, enter it manually; prices you type in stay out of the sale history.</p></template><p v-if="error" class="error-message" role="alert">{{ error }}</p><p v-if="success" class="success-message" role="status">{{ success }} <NuxtLink to="/">View your list →</NuxtLink></p></section>
     <PhotoQuickAdd v-if="!loading && editableLists.length" :lists="editableLists" :initial-list-id="chosenList" />
-    <section class="feature-panel form-stack"><p v-if="loading" role="status">Loading your lists…</p><template v-else><form class="form-stack" @submit.prevent="find"><label>Save to wishlist<select v-model="chosenList" required><option value="" disabled>Choose a list</option><option v-for="list in editableLists" :key="list.id" :value="list.id">{{ list.name }}</option></select></label><label>Product link<input v-model="url" type="url" required maxlength="2048" placeholder="https://store.com/product" /></label><button class="primary-button" :disabled="!chosenList || saving">Preview product & price<WishIcon name="arrow" :size="17" /></button><button type="button" class="text-button" :disabled="!chosenList || saving" @click="manually()">Enter details manually from this link</button></form><p v-if="!editableLists.length" class="note-box"><NuxtLink to="/">Create a wishlist first →</NuxtLink></p><p class="field-note">Review the item before saving. If lookup fails, enter it manually; manual prices stay out of sale history.</p></template><p v-if="error" class="error-message" role="alert">{{ error }}</p><p v-if="success" class="success-message" role="status">{{ success }} <NuxtLink to="/">View your list →</NuxtLink></p></section>
-    <WishModal v-if="lookup || resumeId" :key="lookup || resumeId" title="Review your captured wish." wide @close="lookup = ''; resumeId = ''"><ProductSearch :initial-query="lookup" :resume-id="resumeId || undefined" :saving="saving" @approve="approve" @manual="manually" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
-    <WishModal v-if="manual" title="A few details, for your wish." wide @close="manual = false"><ItemEditor :initial-url="url || undefined" :initial-name="manualName" :busy="saving" @save="approve" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
+    <details class="feature-panel"><summary>Save from your phone’s share menu</summary><p class="field-note">On supported Android browsers, install Ósk, then open a product page, tap Share, and choose Ósk. You’ll choose a list and review before saving. If Ósk doesn’t appear, reopen or reinstall the updated app.</p><p class="field-note">On iPhone, iPad, or other browsers, choose Copy Link in the share menu, open Ósk → Add from a link or photo, and paste it below. While offline, enter details manually; the wish will sync when you’re back online. Shared titles are suggestions, not verified product details.</p></details>
+    <WishModal v-if="lookup || resumeId" :key="lookup || resumeId" title="Review your wish" wide @close="lookup = ''; resumeId = ''"><ProductSearch :initial-query="lookup" :resume-id="resumeId || undefined" :saving="saving" @approve="approve" @manual="manually" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
+    <WishModal v-if="manual" title="Add the details" wide discard-message="Discard this wish? What you typed won’t be saved." @close="manual = false"><ItemEditor :initial-url="url || undefined" :initial-name="manualName" :busy="saving" @save="approve" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
   </main>
+  </AppShell>
 </template>

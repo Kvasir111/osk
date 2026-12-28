@@ -126,7 +126,7 @@ test('owners see no claims on their own list, but managers do', async ({ page })
   expect(state.invites).toEqual([{ role: 'viewer' }])
   await page.keyboard.press('Escape')
   await page.getByRole('navigation', { name: 'Wishlists' }).getByRole('button', { name: /Toys/ }).click()
-  await expect(page.getByText('FOR EMMA', { exact: true })).toBeVisible()
+  await expect(page.getByText('For Emma · you manage this list', { exact: true })).toBeVisible()
   await expect(card(page, 'Blocks')).toContainText('Someone’s getting this')
 })
 test('a list can be made for someone else only when it is created', async ({ page }) => {
@@ -137,7 +137,7 @@ test('a list can be made for someone else only when it is created', async ({ pag
   await page.getByLabel('This list is for someone else').check()
   await page.getByLabel('Who is it for?').fill('Noah')
   await page.getByRole('button', { name: 'Create my list' }).click()
-  await expect(page.getByText('FOR NOAH', { exact: true })).toBeVisible()
+  await expect(page.getByText('For Noah · you manage this list', { exact: true })).toBeVisible()
   // New lists are saved on the device first, then synced.
   await expect.poll(() => state.posted[0]).toMatchObject({ name: 'Noah’s birthday', managed_for: 'Noah' })
   await page.getByRole('button', { name: 'Edit list' }).click()

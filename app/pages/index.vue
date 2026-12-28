@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import type { ProductDraft, WishItem, PriceCheckDetails } from '../../shared/types'
-import { filterWishes } from '../../shared/wishes'
+import { filterWishes, listLabel } from '../../shared/wishes'
 import { savings, bestOffer } from '../../shared/pricing'
-const { user, demo, api, signOut } = useAccount()
-const { displayName, avatarUrl, loadProfile } = useProfile()
+const { user, demo, api } = useAccount()
 const store = useWishlists()
-const priceTracking = usePriceTracking()
 const claims = useClaims()
 const availableOnly = ref(false)
 const { lists, items, active, activeId, activeItems, canEdit, isOwner, loaded } = store
@@ -57,7 +55,16 @@ watch([savedQuery,listScope,filter,statusFilter,priorityFilter,minPrice,maxPrice
 const listForm = reactive({ name: '', description: '', occasion: 'everyday' as 'everyday' | 'christmas' | 'birthday' | 'other', managed: false, managed_for: '' })
 const confirmDelete = ref(false)
 const refreshing = ref<string[]>([])
-const mobileMenu = ref(false)
+function listName(id: string) { const list = lists.value.find(l => l.id === id); return list && listLabel(list) }
+const newListRequested = useState('new-list-requested', () => false)
+const access = computed(() => {
+  const list = active.value
+  if (!list) return ''
+  if (list.managed_for) return isOwner.value ? `For ${list.managed_for} · you manage this list` : `For ${list.managed_for}${list.owner_name ? ` · shared by ${list.owner_name}` : ''}`
+  return isOwner.value ? 'Your list' : `Shared by ${list.owner_name || 'someone you know'} · ${canEdit.value ? 'you can edit' : 'view only'}`
+})
+const nextCheck = new Date(new Date().setUTCHours(12, 0, 0, 0)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+useHead({ title: () => `${active.value?.name || 'Your wishes'} · Ósk` })
 const showsClaims = computed(() => claims.ready.value && sourceItems.value.some(i => claims.givingList(i.list_id)))
 const tabs = computed(() => ['All wishes', 'On sale', ...[...new Set(sourceItems.value.map(i=>i.category).filter(category=>category && !['All wishes','On sale'].includes(category)))].sort()])
 const filtered = computed(() => {
@@ -81,18 +88,20 @@ async function run(fn: () => Promise<void>) {
 onMounted(async () => {
   if (!demo && !user.value) { await navigateTo('/login'); return }
   await run(async () => { await Promise.all([store.load(), claims.load()]) }); loading.value = false
-  try { await loadProfile() } catch { /* Keep the account link usable if profile loading fails. */ }
 })
 watch(user, value => { if (!demo && !value) navigateTo('/login') })
-watch(activeId, () => { availableOnly.value = false; filter.value = 'All wishes'; mobileMenu.value = false;selectedIds.value=[] })
+watch(activeId, () => { availableOnly.value = false; filter.value = 'All wishes'; selectedIds.value=[] })
 function openList(editing = false) {
   Object.assign(listForm, editing && active.value ? active.value : { name: '', description: '', occasion: 'everyday' }, { managed: false, managed_for: '' })
   confirmDelete.value = false; modal.value = editing ? 'edit-list' : 'list'
 }
+// The menu can ask for a new list from any page.
+watch([newListRequested, loading], ([requested, waiting]) => { if (requested && !waiting) { newListRequested.value = false; openList() } })
 function saveList() { run(async () => {
   const input = { name: listForm.name, description: listForm.description, occasion: listForm.occasion }
   if (modal.value === 'edit-list') await store.updateList(input); else await store.createList({ ...input, ...(listForm.managed ? { managed_for: listForm.managed_for.trim() } : {}) })
-  modal.value = null; notify('Your list is ready.')
+  const editing = modal.value === 'edit-list'
+  modal.value = null; notify(editing ? 'Changes saved.' : 'Your list is ready.')
 }) }
 function saveItem(product: ProductDraft, checkedAt: string | null = null, details?: PriceCheckDetails, searchId?: string) { run(async () => {
   await store.saveItem(product, checkedAt, modal.value === 'edit-item' || modal.value === 'quick' || modal.value === 'repair' ? selected.value?.id : undefined, details, searchId)
@@ -114,43 +123,23 @@ async function refresh(id: string) {
 function removeItem() { run(async () => { await store.deleteItem(selected.value!.id); modal.value = null; notify('Item removed.') }) }
 function removeList() { run(async () => { await store.deleteList(); modal.value = null; notify('List removed.') }) }
 function openSearch() { if (active.value && canEdit.value) modal.value = 'search' }
-const occasionIcon = (occasion: string) => occasion === 'everyday' ? 'heart' : 'gift'
 </script>
 <template>
-  <div class="app-shell">
-    <aside class="sidebar" :class="{ 'mobile-open': mobileMenu }">
-      <OskBrand />
-      <p class="sidebar-tagline">Considered things. Shared wishes.</p>
-      <div class="sidebar-divider"></div>
-      <div class="nav-section-title">YOUR COLLECTION</div>
-      <nav aria-label="Wishlists"><button v-for="list in lists" :key="list.id" class="list-nav" :class="{ active: activeId === list.id }" @click="activeId = list.id"><WishIcon :name="occasionIcon(list.occasion)" :size="18" /><span>{{ list.name }}</span><span class="list-count">{{ items.filter(i => i.list_id === list.id && (!i.status || i.status === 'active')).length }}</span></button></nav>
-      <button v-if="lists.length" class="new-list-button" @click="openList()"><WishIcon name="plus" :size="17" />Make a new list</button>
-      <NuxtLink to="/tracking" class="new-list-button"><WishIcon name="trend" :size="17" />Tracking &amp; alerts<span v-if="priceTracking.unread.value" class="list-count">{{ priceTracking.unread.value }}</span></NuxtLink>
-      <NuxtLink to="/family" class="new-list-button"><WishIcon name="user" :size="17" />Family hub</NuxtLink>
-      <NuxtLink to="/gifts" class="new-list-button"><WishIcon name="gift" :size="17" />My gifts</NuxtLink>
-      <NuxtLink to="/invitations" class="new-list-button"><WishIcon name="plus" :size="17" />Invite people</NuxtLink>
-      <NuxtLink to="/capture" class="new-list-button"><WishIcon name="link" :size="17" />Quick capture</NuxtLink>
-      <PwaInstall />
-      <div class="sidebar-bottom">
-        <div class="account-row"><NuxtLink to="/profile" class="account-profile-link" aria-label="Edit your profile"><UserAvatar :name="displayName" :src="avatarUrl" /><div><strong>{{ displayName }}</strong><span>Edit profile{{ demo ? ' · demo' : '' }}</span></div></NuxtLink><button v-if="!demo" class="icon-button" aria-label="Sign out" @click="signOut"><WishIcon name="logout" :size="17" /></button><WishIcon v-else name="heart" :size="16" /></div>
-      </div>
-    </aside>
-    <button v-if="mobileMenu" class="mobile-overlay" aria-label="Close menu" @click="mobileMenu = false"></button>
-    <main class="main-content">
-      <header class="topbar"><div><button class="icon-button mobile-toggle" aria-label="Open wishlist menu" @click="mobileMenu = !mobileMenu"><WishIcon name="menu" /></button><span class="topbar-label">ÓSK · YOUR COLLECTION</span></div></header>
+  <AppShell>
+    <main>
       <div v-if="demo" class="demo-banner"><span><strong>Preview.</strong> Sample prices, local lists. Nothing here is being tracked yet.</span><NuxtLink to="/login">About setup <WishIcon name="arrow" :size="14" /></NuxtLink></div>
       <div class="page-content">
         <div v-if="error" class="error-message page-error" role="alert">{{ error }}<button class="icon-button" aria-label="Dismiss error" @click="error = ''"><WishIcon name="close" :size="15" /></button></div>
         <div v-if="loading" class="page-loading" role="status"><WishIcon name="refresh" class="spinning" /> Gathering your wishes…</div>
         <template v-else>
           <section class="list-section">
-            <div class="list-heading"><div><div class="eyebrow">{{ active ? (active.managed_for ? `FOR ${active.managed_for.toLocaleUpperCase()}` : isOwner ? 'YOUR WISHLIST' : 'SHARED WITH YOU') : 'ROOM FOR SOMETHING GOOD' }}</div><h1>{{ active?.name || 'Your wishes' }}<button v-if="active && isOwner" class="icon-button" aria-label="Edit list" @click="openList(true)"><WishIcon name="edit" :size="16" /></button></h1><p v-if="active?.description || !active">{{ active?.description || (!active ? 'Create a list, then add something you’d love.' : '') }}</p></div><div class="list-actions"><button v-if="active && isOwner" class="secondary-button" @click="modal = 'share'"><WishIcon name="share" :size="16" />Share list</button><button v-if="active && canEdit" class="primary-button" @click="manualFromSearch()"><WishIcon name="plus" :size="17" />Add a wish</button><button v-if="!active" class="primary-button" @click="openList()"><WishIcon name="plus" :size="17" />Create a list</button></div></div>
+            <div class="list-heading"><div><h1>{{ active?.name || 'Your wishes' }}<button v-if="active && isOwner" class="icon-button" aria-label="Edit list" @click="openList(true)"><WishIcon name="edit" :size="16" /></button></h1><p v-if="access" class="list-access">{{ access }}</p><p v-if="active?.description">{{ active.description }}</p></div><div class="list-actions"><button v-if="active && isOwner" class="secondary-button" @click="modal = 'share'"><WishIcon name="share" :size="16" />Share list</button><button v-if="active && canEdit" class="primary-button" @click="manualFromSearch()"><WishIcon name="plus" :size="17" />Add a wish</button></div></div>
             <div v-if="active" class="wish-toolbar">
               <label class="wish-query">Search your saved wishes<input v-model="savedQuery" type="search" placeholder="Name, size, notes, or store…" /></label>
               <button class="secondary-button filter-toggle" :aria-expanded="showFilters" aria-controls="wish-filters" @click="showFilters=!showFilters">Filters<span v-if="extraFilterCount" class="mini-badge">{{ extraFilterCount }}</span><WishIcon name="down" :size="15" /></button>
             </div>
             <div v-if="active" v-show="showFilters" id="wish-filters" class="saved-wish-tools filter-panel">
-              <label>Search in<select v-model="listScope"><option value="current">This list</option><option value="all">All my lists</option><option v-for="list in lists" :key="list.id" :value="list.id">{{ list.name }}</option></select></label>
+              <label>Search in<select v-model="listScope"><option value="current">This list</option><option value="all">All lists</option><option v-for="list in lists" :key="list.id" :value="list.id">{{ listLabel(list) }}</option></select></label>
               <label>Category<select :value="['All wishes','On sale'].includes(filter) ? '' : filter" @change="filter=($event.target as HTMLSelectElement).value || 'All wishes'"><option value="">All categories</option><option v-for="tab in tabs.filter(t => !['All wishes','On sale'].includes(t))" :key="tab">{{ tab }}</option></select></label>
               <label>Wish status<select v-model="statusFilter"><option value="active">Active wishes</option><option value="received">Received</option><option value="archived">Archived</option><option value="all">All statuses</option></select></label>
               <label class="priority-filter">Priority<select v-model="priorityFilter"><option value="">Any priority</option><option value="really_want">Really want</option><option value="idea">Just an idea</option></select></label>
@@ -162,21 +151,21 @@ const occasionIcon = (occasion: string) => occasion === 'everyday' ? 'heart' : '
             <div v-if="active && editableLists.length && selecting" class="bulk-actions"><template v-if="selecting"><span>{{ selectedIds.length }} selected · up to 50</span><button class="text-button" :disabled="!filtered.length" @click="selectedIds=filtered.slice(0,50).map(i=>i.id)">Select shown</button><button class="secondary-button" :disabled="!selectedIds.length || busy || (!demo && !store.online.value)" @click="openTransfer('copy')">Copy to list</button><button class="secondary-button" :disabled="!canMoveSelection || busy || (!demo && !store.online.value)" @click="openTransfer('move')">Move to list</button></template></div>
             <p v-if="active" class="field-note" aria-live="polite">{{ filtered.length }} {{ filtered.length===1?'wish':'wishes' }} shown{{ minPrice || maxPrice ? ' · wishes without prices are excluded from price filters' : '' }}</p>
             <p v-if="active && claims.failed.value && claims.givingList(active.id)" class="note-box" role="status">Couldn’t check which gifts are already taken. <button class="text-button" @click="claims.load">Try again</button></p>
-            <div v-if="filtered.length" class="product-grid"><ProductCard v-for="item in filtered" :key="item.id" :item="item" :demo="demo" :editable="store.editableList(item.list_id)" :claim="claims.stateFor(item)" :selectable="selecting" :selected="selectedIds.includes(item.id)" :list-name="listScope!=='current'?lists.find(l=>l.id===item.list_id)?.name:undefined" :refreshing="refreshing.includes(item.id)" @select="toggleSelection" @quick="quickEdit" @open="openItem" @refresh="refresh" /></div>
-            <div v-else class="empty-state"><span class="empty-icon"><WishIcon name="gift" :size="32" /></span><h3>{{ !active ? 'A home for your wishes.' : sourceItems.length ? 'No matching wishes' : 'Your list is ready' }}</h3><p>{{ !active ? 'Keep ideas together and share them with your people.' : sourceItems.length ? 'Try another search or adjust your filters.' : 'Use Add a wish to save your first item.' }}</p><button v-if="active && (extraFilterCount || filter !== 'All wishes' || savedQuery || availableOnly)" class="text-button" @click="resetFilters();savedQuery='';availableOnly=false">Clear search &amp; filters</button></div>
+            <div v-if="filtered.length" class="product-grid"><ProductCard v-for="item in filtered" :key="item.id" :item="item" :demo="demo" :editable="store.editableList(item.list_id)" :claim="claims.stateFor(item)" :selectable="selecting" :selected="selectedIds.includes(item.id)" :list-name="listScope!=='current'?listName(item.list_id):undefined" :refreshing="refreshing.includes(item.id)" @select="toggleSelection" @quick="quickEdit" @open="openItem" @refresh="refresh" /></div>
+            <div v-else class="empty-state"><span class="empty-icon"><WishIcon name="gift" :size="32" /></span><h2>{{ !active ? 'A home for your wishes.' : sourceItems.length ? 'No matching wishes' : 'No wishes yet' }}</h2><p>{{ !active ? 'Keep ideas together and share them with your people.' : sourceItems.length ? 'Try another search or adjust your filters.' : canEdit ? 'Start with a link, or just a name.' : 'Nothing has been added yet. Check back soon.' }}</p><button v-if="!active" class="primary-button" @click="openList()"><WishIcon name="plus" :size="17" />Create a list</button><button v-else-if="canEdit && !sourceItems.length && !savedQuery && !extraFilterCount" class="primary-button" @click="manualFromSearch()"><WishIcon name="plus" :size="17" />Add your first wish</button><button v-if="active && (extraFilterCount || filter !== 'All wishes' || savedQuery || availableOnly)" class="text-button" @click="resetFilters();savedQuery='';availableOnly=false">Clear search &amp; filters</button></div>
           </section>
-          <footer class="page-footer"><span><WishIcon name="clock" :size="14" />{{ demo ? 'Daily checks begin after setup.' : 'Prices checked daily · 12:00 UTC' }}</span></footer>
+          <footer class="page-footer"><span><WishIcon name="clock" :size="14" />{{ demo ? 'Daily checks begin after setup.' : `Prices are checked daily around ${nextCheck}` }}</span></footer>
         </template>
       </div>
     </main>
-    <WishModal v-if="modal === 'list' || modal === 'edit-list'" :title="modal === 'list' ? 'New list' : 'Edit list'" @close="modal = null"><form class="form-stack" @submit.prevent="saveList"><label>List name<input v-model="listForm.name" required maxlength="100" placeholder="Christmas wishes, Birthday ideas…" /></label><label>Occasion<select v-model="listForm.occasion"><option value="everyday">Just because</option><option value="christmas">Christmas</option><option value="birthday">Birthday</option><option value="other">Another occasion</option></select></label><label>A little introduction<textarea v-model="listForm.description" maxlength="500" placeholder="A note for the people you’ll share this with." rows="3" /></label><template v-if="modal === 'list'"><label class="managed-choice"><input v-model="listForm.managed" type="checkbox" />This list is for someone else</label><template v-if="listForm.managed"><label>Who is it for?<input v-model="listForm.managed_for" required maxlength="100" placeholder="Your child’s name, for example" /></label><p class="field-note">You’ll see which gifts are taken, and can claim them too. This can’t be changed later, so nobody can use it to peek at their own gifts.</p></template></template><button class="primary-button full" :disabled="busy">{{ busy ? 'Saving…' : modal === 'list' ? 'Create my list' : 'Save changes' }}<WishIcon name="arrow" :size="17" /></button><button v-if="modal === 'edit-list'" type="button" class="text-button danger" :disabled="busy" @click="confirmDelete ? removeList() : confirmDelete = true">{{ confirmDelete ? 'Confirm: delete this list and its items' : 'Delete this list' }}</button><p v-if="error" class="error-message" role="alert">{{ error }}</p></form></WishModal>
-    <WishModal v-if="modal === 'manual' || modal === 'edit-item' || modal === 'search'" :title="modal === 'edit-item' ? 'Edit item' : 'Add a wish'" wide @close="modal = null"><ItemEditor v-show="modal !== 'search'" :allow-preview="modal !== 'edit-item'" :preview-disabled="!demo && !store.online.value" @preview="search=$event;openSearch()" :item="modal === 'edit-item' ? selected : undefined" :busy="busy" :initial-url="captureSeed" :initial-name="captureName" @save="saveItem" /><ProductSearch v-if="modal === 'search'" :initial-query="search" :saving="busy" @approve="saveItem" @manual="manualFromSearch" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
+    <WishModal v-if="modal === 'list' || modal === 'edit-list'" :title="modal === 'list' ? 'New list' : 'Edit list'" discard-message="Discard your changes to this list? What you typed won’t be saved." @close="modal = null"><form class="form-stack" @submit.prevent="saveList"><label>List name<input v-model="listForm.name" required maxlength="100" placeholder="Christmas wishes, Birthday ideas…" /></label><label>Occasion<select v-model="listForm.occasion"><option value="everyday">Just because</option><option value="christmas">Christmas</option><option value="birthday">Birthday</option><option value="other">Another occasion</option></select></label><label>A little introduction<textarea v-model="listForm.description" maxlength="500" placeholder="A note for the people you’ll share this with." rows="3" /></label><template v-if="modal === 'list'"><label class="managed-choice"><input v-model="listForm.managed" type="checkbox" />This list is for someone else</label><template v-if="listForm.managed"><label>Who is it for?<input v-model="listForm.managed_for" required maxlength="100" placeholder="Your child’s name, for example" /></label><p class="field-note">You’ll see which gifts are taken, and can claim them too. This can’t be changed later, so nobody can use it to peek at their own gifts.</p></template></template><button class="primary-button full" :disabled="busy">{{ busy ? 'Saving…' : modal === 'list' ? 'Create my list' : 'Save changes' }}<WishIcon name="arrow" :size="17" /></button><button v-if="modal === 'edit-list'" type="button" class="text-button danger" :disabled="busy" @click="confirmDelete ? removeList() : confirmDelete = true">{{ confirmDelete ? 'Confirm: delete this list and its items' : 'Delete this list' }}</button><p v-if="error" class="error-message" role="alert">{{ error }}</p></form></WishModal>
+    <WishModal v-if="modal === 'manual' || modal === 'edit-item' || modal === 'search'" :title="modal === 'edit-item' ? 'Edit item' : 'Add a wish'" wide :discard-message="modal === 'edit-item' ? 'Discard your changes to this wish?' : 'Discard this wish? What you typed won’t be saved.'" @close="modal = null"><ItemEditor v-show="modal !== 'search'" :allow-preview="modal !== 'edit-item'" :preview-disabled="!demo && !store.online.value" @preview="search=$event;openSearch()" :item="modal === 'edit-item' ? selected : undefined" :busy="busy" :initial-url="captureSeed" :initial-name="captureName" @save="saveItem" /><ProductSearch v-if="modal === 'search'" :initial-query="search" :saving="busy" @approve="saveItem" @manual="manualFromSearch" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
     <WishModal v-if="modal === 'detail' && selected" :title="selected.name" wide @close="modal = null"><ProductDetails :item="selected" :editable="selectedEditable" :owned="demo || lists.find(l => l.id === selected?.list_id)?.owner_id === user?.id" :demo="demo" @status="changeStatus" @transfer="openTransfer($event,[selected.id])" @edit="modal = 'edit-item'" @repair="modal = 'repair'" @remove="removeItem" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
-    <WishModal v-if="modal === 'quick' && selected && selectedEditable" :title="`Quick edit: ${selected.name}`" @close="modal=null"><QuickEdit :item="selected" :busy="busy" @save="saveItem" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
+    <WishModal v-if="modal === 'quick' && selected && selectedEditable" :title="`Quick edit: ${selected.name}`" discard-message="Discard your changes to this wish?" @close="modal=null"><QuickEdit :item="selected" :busy="busy" @save="saveItem" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
     <WishModal v-if="modal === 'transfer'" :title="transferMode==='move'?'Move wishes to a list':'Copy wishes to a list'" @close="modal=null"><TransferWishes :ids="transferIds" :mode="transferMode" :lists="editableLists" :busy="busy" @save="transfer" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
     <WishModal v-if="modal === 'repair' && selected && selectedEditable" title="Fix price tracking" wide @close="modal = null"><TrackingRepair :item="selected" :saving="busy" @save="saveItem" @manual="modal = 'edit-item'" /><p v-if="error" class="error-message" role="alert">{{ error }}</p></WishModal>
 
     <WishModal v-if="modal === 'share' && active" title="Share list" @close="modal = null"><ShareList :list="active" @updated="active.share_token = $event" /></WishModal>
     <div v-if="toast" class="toast" role="status"><WishIcon name="check" :size="18" />{{ toast }}</div>
-  </div>
+  </AppShell>
 </template>
