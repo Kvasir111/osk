@@ -185,7 +185,7 @@ export function useWishlists() {
       await saveOfflineSnapshot(snapshot())
     })
   }
-  async function createList(input: Pick<WishList, 'name' | 'description' | 'occasion'>) {
+  async function createList(input: Pick<WishList, 'name' | 'description' | 'occasion' | 'managed_for'>) {
     if (!demo) {
       if (!user.value) throw new Error('Sign in before creating a list.')
       const id = crypto.randomUUID()

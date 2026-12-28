@@ -3,7 +3,7 @@ import type { WishItem } from '../../shared/types'
 import { artworkFor } from '../../shared/product-images'
 import { bestOffer, money, savings } from '../../shared/pricing'
 const online = useState('offline-online', () => true)
-const props = defineProps<{ item: WishItem; editable?: boolean; demo?: boolean; refreshing?: boolean; selectable?:boolean; selected?:boolean; listName?:string }>()
+const props = defineProps<{ item: WishItem; editable?: boolean; demo?: boolean; refreshing?: boolean; selectable?:boolean; selected?:boolean; listName?:string; claim?:'mine'|'bought'|'taken'|'open' }>()
 defineEmits<{ open: [item: WishItem]; refresh: [id: string]; quick:[item:WishItem]; select:[id:string] }>()
 const best = computed(() => bestOffer(props.item.offers))
 const discount = computed(() => savings(props.item))
@@ -19,7 +19,7 @@ const checked = computed(() => props.item.checked_at ? new Date(props.item.check
     </button>
     <div class="product-info">
       <p v-if="listName" class="wish-list-caption">{{ listName }}</p>
-      <div v-if="item.priority==='really_want' || (item.status && item.status!=='active')" class="wish-badges"><span v-if="item.priority==='really_want'" class="mini-badge">Really want</span><span v-if="item.status && item.status!=='active'" class="mini-badge">{{ item.status==='received'?'Received':'Archived' }}</span></div>
+      <div v-if="item.priority==='really_want' || (item.status && item.status!=='active') || (claim && claim!=='open')" class="wish-badges"><span v-if="claim && claim!=='open'" class="mini-badge">{{ claim==='bought'?'You bought this':claim==='mine'?'You’re getting this':'Someone’s getting this' }}</span><span v-if="item.priority==='really_want'" class="mini-badge">Really want</span><span v-if="item.status && item.status!=='active'" class="mini-badge">{{ item.status==='received'?'Received':'Archived' }}</span></div>
       <p class="product-retailer">{{ best?.retailer || item.category || 'Wishlist' }} <span v-if="item.offers.length > 1">+ {{ item.offers.length - 1 }} more</span></p>
       <button class="product-title" @click="$emit('open', item)">{{ item.name }}</button>
       <p v-if="item.variant" class="product-variant">{{ item.variant }}</p>

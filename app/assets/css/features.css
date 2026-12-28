@@ -167,3 +167,13 @@
   .tracking-row-details { margin-left:0; }
   .price-alert-pill { right:16px; bottom:100px; max-width:calc(100vw - 32px); }
 }
+
+.claim-panel { border:1px solid var(--osk-border); border-radius:9px; padding:18px; background:var(--osk-surface-muted); }
+.claim-panel p { margin:0; }
+.gift-person { margin-top:24px; }
+.gift-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; align-items:start; padding:20px 0; border-top:1px solid var(--osk-border); overflow-wrap:anywhere; }
+.gift-person h2 { margin-bottom:18px; }
+.gift-row .note-box { margin-top:10px; }
+.gift-row .archive-actions { grid-column:1/-1; }
+.managed-choice { display:flex; flex-direction:row; align-items:center; gap:10px; }
+.managed-choice input { width:18px; height:18px; accent-color:var(--osk-accent); }

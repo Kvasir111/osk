@@ -27,6 +27,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL('../../supabase/secret-santa.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../supabase/wishlist-usability.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../supabase/tracking-alerts.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../../supabase/gift-claims.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../supabase/home-depot-checks.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../../supabase/amazon-checks.sql', import.meta.url), 'utf8'))
   await db.exec(`insert into auth.users values ('${owner}'),('${editor}'),('${viewer}'),('${outsider}');
@@ -87,7 +88,7 @@ describe('Database isolation with real Postgres RLS', () => {
   })
   it('enables RLS on every application table', async () => {
     const result = await db.query<{ relrowsecurity: boolean }>("select relrowsecurity from pg_class join pg_namespace n on n.oid=relnamespace where n.nspname='public' and relkind='r'")
-    expect(result.rows).toHaveLength(20)
+    expect(result.rows).toHaveLength(21)
     expect(result.rows.every(row => row.relrowsecurity)).toBe(true)
   })
   it('lets owners create with RETURNING, read, update, and delete their lists', async () => {
@@ -563,5 +564,129 @@ describe('Shared Amazon and Home Depot allowance',()=>{
     expect(await amazon('B0G7M6Q1KN')).toBeNull()
     expect((await db.query<{job:any}>("select public.reserve_home_depot_check('333882213','55437',2) as job")).rows[0]!.job).toBeNull()
     expect((await db.query('select requests from public.home_depot_usage')).rows).toEqual([{requests:2}])
+  })
+})
+
+describe('Secret gift claims',()=>{
+  const destination='20000000-0000-0000-0000-000000000003'
+  type Claim={item_id:string|null;mine:boolean;claim_id:string|null;bought:boolean|null;recipient_id:string|null;recipient_label:string|null;name:string|null;variant:string|null;created_at:string|null}
+  const claims=async()=>(await db.query<Claim>('select * from public.list_wish_claims()')).rows
+  const claim=async(target=item)=>(await db.query<{id:string}>('select public.claim_wish($1) as id',[target])).rows[0]!.id
+  async function rejected(action:()=>Promise<unknown>) {
+    await db.exec('savepoint rejected_claim')
+    const error=await action().then(()=>null,(e:Error&{code?:string})=>e)
+    await db.exec('rollback to savepoint rejected_claim; release savepoint rejected_claim')
+    return error&&{message:error.message,code:error.code}
+  }
+  async function moveTo(owner_id:string,managed:string|null=null) {
+    await db.exec('reset role')
+    await db.query('insert into wish_lists(id,owner_id,name,managed_for) values($1,$2,$3,$4)',[destination,owner_id,'Other',managed])
+    await db.query('insert into list_members values($1,$2,$3)',[destination,viewer,'viewer'])
+    await asUser(owner)
+    // The owner needs editing access to the destination for a real transfer.
+    if(owner_id!==owner){await db.exec('reset role');await db.query('insert into list_members values($1,$2,$3)',[destination,owner,'editor']);await asUser(owner)}
+    await db.query('select * from public.transfer_wishes($1,$2,$3)',[destination,'move',JSON.stringify([{id:item,copy_id:'30000000-0000-0000-0000-000000000009'}])])
+  }
+  it('hides claims from the owner, including through claim attempts and raw access',async()=>{
+    await asUser(owner)
+    const before=await rejected(()=>claim())
+    expect(before?.code).toBe('42501')
+    await asUser(viewer);const id=await claim()
+    await asUser(owner)
+    expect(await claims()).toEqual([])
+    expect(await rejected(()=>claim())).toEqual(before)
+    expect((await db.query('select public.release_claim($1) as ok',[id])).rows).toEqual([{ok:false}])
+    expect((await db.query('select public.set_claim_bought($1,true) as ok',[id])).rows).toEqual([{ok:false}])
+    await denied('select count(*) from wish_claims')
+    await denied(`delete from wish_claims`)
+    await denied(`select private.can_claim_from('${viewer}','${list}')`)
+  })
+  it('tells other givers a wish is taken without saying by whom',async()=>{
+    await asUser(viewer);const id=await claim()
+    expect(await claim()).toBe(id)
+    await db.query('select public.set_claim_bought($1,true)',[id])
+    expect(await claims()).toMatchObject([{item_id:item,mine:true,claim_id:id,bought:true,recipient_id:owner,name:'Exact product'}])
+    await asUser(editor)
+    expect(await claims()).toEqual([{item_id:item,mine:false,claim_id:null,bought:null,recipient_id:null,recipient_label:null,name:null,variant:null,created_at:null}])
+    expect((await rejected(()=>claim()))?.code).toBe('23505')
+    expect((await db.query('select public.release_claim($1) as ok',[id])).rows).toEqual([{ok:false}])
+    await asUser(viewer);await db.query('select public.release_claim($1)',[id])
+    await asUser(editor);expect(await claim()).toBeTruthy()
+  })
+  it('blocks outsiders, anonymous visitors and paused wishes',async()=>{
+    await asUser(viewer);await claim()
+    await asUser(outsider)
+    expect(await claims()).toEqual([])
+    expect((await rejected(()=>claim()))?.code).toBe('42501')
+    await asUser('','anon')
+    await denied('select * from public.list_wish_claims()')
+    await denied(`select public.claim_wish('${item}')`)
+    await denied('select * from wish_claims')
+    await db.exec(`reset role; delete from wish_claims; update wish_items set status='received' where id='${item}'`)
+    await asUser(viewer)
+    expect((await rejected(()=>claim()))?.code).toBe('42501')
+  })
+  it('lets an owner delete a claimed wish normally and keeps the giver’s record',async()=>{
+    await asUser(viewer);const id=await claim()
+    await asUser(owner)
+    expect((await db.query(`delete from wish_items where id='${item}' returning id`)).rows).toHaveLength(1)
+    await asUser(viewer)
+    expect(await claims()).toMatchObject([{item_id:null,mine:true,claim_id:id,name:'Exact product'}])
+  })
+  it('keeps the claimed name and variant when the owner edits the wish',async()=>{
+    await asUser(viewer);await claim()
+    await asUser(owner);await db.exec(`update wish_items set variant='Large' where id='${item}'`)
+    await asUser(viewer);expect((await claims())[0]).toMatchObject({item_id:item,variant:''})
+  })
+  it('frees a wish when its giver loses access, without erasing their record',async()=>{
+    await asUser(viewer);const old=await claim()
+    await db.exec(`reset role; delete from list_members where user_id='${viewer}'`)
+    await asUser(viewer);expect(await claims()).toMatchObject([{item_id:null,claim_id:old}])
+    await asUser(editor);expect(await claims()).toEqual([])
+    const id=await claim();expect(id).not.toBe(old)
+    await db.exec(`reset role; insert into list_members values('${list}','${viewer}','viewer')`)
+    await asUser(viewer)
+    expect(await claims()).toEqual(expect.arrayContaining([expect.objectContaining({item_id:null,claim_id:old}),expect.objectContaining({item_id:item,mine:false})]))
+  })
+  it('keeps a claim when the wish moves between one person’s own lists',async()=>{
+    await asUser(viewer);const id=await claim()
+    await moveTo(owner);expect(await claims()).toEqual([])
+    await asUser(viewer);expect(await claims()).toMatchObject([{item_id:item,claim_id:id}])
+  })
+  it('detaches a claim when the wish moves to another person',async()=>{
+    await asUser(viewer);const id=await claim()
+    await moveTo(editor)
+    await asUser(editor);expect(await claims()).toEqual([])
+    await asUser(viewer);expect(await claims()).toMatchObject([{item_id:null,claim_id:id}])
+  })
+  it('does not let an owner reveal claims by moving a wish to a managed list',async()=>{
+    await asUser(viewer);const id=await claim()
+    await moveTo(owner,'Emma')
+    expect(await claims()).toEqual([])
+    expect(await claim()).toBeTruthy()
+    await asUser(viewer)
+    expect(await claims()).toEqual(expect.arrayContaining([expect.objectContaining({item_id:null,claim_id:id})]))
+  })
+  it('lets the manager of a child’s list see and make claims, but never switch a list later',async()=>{
+    await asUser(owner)
+    await db.exec(`insert into wish_lists(id,owner_id,name,managed_for) values('${destination}','${owner}','Toys','Emma');
+      insert into wish_items(id,list_id,name) values('30000000-0000-0000-0000-000000000008','${destination}','Blocks')`)
+    await db.exec(`reset role; insert into list_members values('${destination}','${viewer}','viewer')`)
+    await asUser(viewer);const id=await claim('30000000-0000-0000-0000-000000000008')
+    expect(await claims()).toMatchObject([{recipient_label:'Emma'}])
+    await asUser(owner)
+    expect(await claims()).toMatchObject([{mine:false,claim_id:null}])
+    expect((await rejected(()=>claim('30000000-0000-0000-0000-000000000008')))?.code).toBe('23505')
+    await denied(`update wish_lists set managed_for='Me' where id='${list}'`)
+    await denied(`update wish_lists set managed_for=null where id='${destination}'`)
+    await asUser(viewer);await db.query('select public.release_claim($1)',[id])
+    await asUser(owner);expect(await claim('30000000-0000-0000-0000-000000000008')).toBeTruthy()
+  })
+  it('starts copies unclaimed',async()=>{
+    await asUser(viewer);await claim()
+    await db.exec(`reset role; insert into wish_lists(id,owner_id,name) values('${destination}','${editor}','Copy')`)
+    await asUser(editor)
+    await db.query('select * from public.transfer_wishes($1,$2,$3)',[destination,'copy',JSON.stringify([{id:item,copy_id:'30000000-0000-0000-0000-000000000009'}])])
+    expect((await claims()).map(c=>c.item_id)).toEqual([item])
   })
 })

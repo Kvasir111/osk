@@ -11,7 +11,7 @@ const sent = ref(false)
 const error = ref('')
 const finished = ref(false)
 const recovering = computed(() => recovery.value || route.query.mode === 'recovery')
-const next = computed(() => typeof route.query.next === 'string' && /^(?:\/profile|\/invitations|\/invite\/[a-f0-9-]{36}|\/family(?:\/invite\/[a-f0-9-]{36})?|\/capture(?:\?.*)?)$/.test(route.query.next) ? route.query.next : '/')
+const next = computed(() => typeof route.query.next === 'string' && /^(?:\/profile|\/gifts|\/invitations|\/invite\/[a-f0-9-]{36}|\/family(?:\/invite\/[a-f0-9-]{36})?|\/capture(?:\?.*)?)$/.test(route.query.next) ? route.query.next : '/')
 useHead({ meta: [{ name: 'robots', content: 'noindex, nofollow' }, { name: 'referrer', content: 'no-referrer' }] })
 onMounted(() => {
   const fragment = new URLSearchParams(route.hash.slice(1))

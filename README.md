@@ -70,7 +70,7 @@ JSON API bodies are limited to **64 KiB**, accept `application/json` only, and r
 ## Connect the new Supabase project
 
 1. Use a **dedicated project**, separate from the drinks app.
-2. Run [`supabase/schema.sql`](supabase/schema.sql), then [`supabase/features.sql`](supabase/features.sql), [`supabase/search-jobs.sql`](supabase/search-jobs.sql), [`supabase/item-pictures.sql`](supabase/item-pictures.sql), [`supabase/account-invitations.sql`](supabase/account-invitations.sql), and [`supabase/secret-santa.sql`](supabase/secret-santa.sql), [`supabase/wishlist-usability.sql`](supabase/wishlist-usability.sql), and [`supabase/tracking-alerts.sql`](supabase/tracking-alerts.sql), each **once**, in its SQL Editor. Together they create the tables, RLS policies, grants, and service-only transaction/budget/lease functions. These files are setup SQL, not proof of a live migration. Keep future changes in reviewed migrations; do not rerun the bootstrap on existing tables.
+2. Run [`supabase/schema.sql`](supabase/schema.sql), then [`supabase/features.sql`](supabase/features.sql), [`supabase/search-jobs.sql`](supabase/search-jobs.sql), [`supabase/item-pictures.sql`](supabase/item-pictures.sql), [`supabase/account-invitations.sql`](supabase/account-invitations.sql), and [`supabase/secret-santa.sql`](supabase/secret-santa.sql), [`supabase/wishlist-usability.sql`](supabase/wishlist-usability.sql), [`supabase/tracking-alerts.sql`](supabase/tracking-alerts.sql), and [`supabase/gift-claims.sql`](supabase/gift-claims.sql), each **once**, in its SQL Editor. Together they create the tables, RLS policies, grants, and service-only transaction/budget/lease functions. These files are setup SQL, not proof of a live migration. Keep future changes in reviewed migrations; do not rerun the bootstrap on existing tables.
 3. In the project's Connect/API settings, get the project URL and publishable key. Put them in `.env` as `NUXT_PUBLIC_SUPABASE_URL` and `NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 4. Add the **server-only** service-role key as `SUPABASE_SERVICE_ROLE_KEY`. It supports token-based shared views, account invitations, and daily workers. It never goes into public runtime config.
 5. Configure Supabase Auth:
@@ -287,6 +287,17 @@ For an existing project, run **only** [`supabase/wishlist-usability.sql`](supaba
 - **Received/archive:** keep previous wishes and history, hide them from active/public wishlists, and pause daily checks. Use the status filter to find and restore them.
 
 Search/filtering and new manual wishes work offline from the account’s cache, including gift preferences and priority. Editing, status changes, moving, and copying saved wishes require syncing and reconnecting. Copying or moving changes who can read the wish according to the destination list’s access; account and family permissions themselves do not change.
+
+## Gift claims
+
+For an existing project already on the tracking-alerts upgrade, run **only** [`supabase/gift-claims.sql`](supabase/gift-claims.sql) once in the SQL Editor **before** deploying. It adds private claim records and an optional “for someone else” name on lists. No new keys or environment variables are needed.
+
+- **Claiming:** on a list shared with you, open a wish and choose **I’m getting this**. Other signed-in people with access see “Someone’s getting this”, never who, because a name could reveal a Secret Santa draw. **Still available** hides taken wishes.
+- **The surprise:** list owners cannot see or infer claims in the app or through the API. Deleting a claimed wish works normally, without a warning. Public view-only links never show or accept claims, since the owner can open them too.
+- **My gifts** (`/gifts`): what you’re getting, for whom, and whether you’ve bought it. If a wish is edited, removed, or moved to someone else, your record stays with a note.
+- **Lists for someone else:** when creating a list for a child, for example, tick **This list is for someone else**. Its manager can see and make claims. This is fixed at creation; to convert an existing list, create a new one and move the wishes into it.
+- Each wish has one claim. It becomes available again if its giver loses access to the list. Copies start unclaimed. Claims need a connection and are not stored on the device.
+- Collaborator invitations now default to view-only, and only the list owner can choose **Mark as received** in the app.
 
 ## Tracking dashboard and personal price alerts
 

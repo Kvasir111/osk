@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { WishItem } from '../../shared/types'
 import { money, savings } from '../../shared/pricing'
-const props = defineProps<{ item: WishItem; editable?: boolean; demo?: boolean; shareToken?: string }>()
+const props = defineProps<{ item: WishItem; editable?: boolean; owned?: boolean; demo?: boolean; shareToken?: string }>()
 defineEmits<{ edit: []; remove: []; repair: []; status:['active'|'received'|'archived']; transfer:['move'|'copy'] }>()
 const {user,demo:localDemo}=useAccount()
 const online = useState('offline-online',()=>true)
@@ -17,6 +17,7 @@ const targetOpen = ref(false)
     <a v-if="item.image_url && item.image_source_url && item.image_mode !== 'none'" class="field-note picture-source" :href="item.image_source_url" target="_blank" rel="noopener noreferrer">Picture from product listing ↗</a>
     <div><span class="eyebrow">{{ item.category }}</span><p class="detail-variant">{{ item.variant }}</p><p v-if="item.notes" class="note-box">{{ item.notes }}</p></div>
     <div v-if="item.priority==='really_want' || item.gift_preferences || (item.status && item.status!=='active')" class="note-box"><strong v-if="item.priority==='really_want'">Really want</strong><p v-if="item.gift_preferences">{{ item.gift_preferences }}</p><p v-if="item.status && item.status!=='active'">{{ item.status==='received'?'Received':'Archived' }} · price checks paused</p></div>
+    <ClaimPanel v-if="!shareToken && user" :item="item" />
     <div v-if="item.msrp_cents" class="baseline-box"><span>Manufacturer MSRP</span><a v-if="item.msrp_source_url" :href="item.msrp_source_url" target="_blank" rel="noopener noreferrer">{{ money(item.msrp_cents) }} <WishIcon name="external" :size="13" /></a><strong v-else>{{ money(item.msrp_cents) }}</strong></div>
     <div class="section-label"><span>{{ sorted.length }} STORE {{ sorted.length === 1 ? 'OFFER' : 'OFFERS' }}</span><span>USD · before tax &amp; shipping</span></div>
     <p v-if="!sorted.length" class="empty-inline">No prices yet. Add a store or check again later.</p>
@@ -30,7 +31,7 @@ const targetOpen = ref(false)
     <details class="detail-disclosure" @toggle="historyOpen=($event.target as HTMLDetailsElement).open"><summary>Price history</summary><LazyPriceHistory v-if="historyOpen" :item="item" :demo="demo" :share-token="shareToken" /></details>
     <details class="detail-disclosure" :open="item.refresh_status==='failed'"><summary>Price check status<span v-if="item.refresh_status==='failed'" class="mini-badge">Needs attention</span></summary><PriceCheckStatus :item="item" :demo="demo" /><button v-if="editable && !demo && !item.pending_sync" class="secondary-button" @click="$emit('repair')">Fix price tracking</button></details>
     <details v-if="editable" class="detail-disclosure"><summary>Manage wish</summary>
-    <div v-if="editable" class="archive-actions"><template v-if="!item.status || item.status==='active'"><button class="secondary-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('status','received')">Mark as received</button><button class="secondary-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('status','archived')">Archive wish</button></template><button v-else class="secondary-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('status','active')">Restore to wishlist</button><button class="text-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('transfer','move')">Move to another list</button><button class="text-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('transfer','copy')">Copy to another list</button></div>
+    <div v-if="editable" class="archive-actions"><template v-if="!item.status || item.status==='active'"><button v-if="owned" class="secondary-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('status','received')">Mark as received</button><button class="secondary-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('status','archived')">Archive wish</button></template><button v-else class="secondary-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('status','active')">Restore to wishlist</button><button class="text-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('transfer','move')">Move to another list</button><button class="text-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('transfer','copy')">Copy to another list</button></div>
     </details>
     <div v-if="editable" class="modal-actions"><button class="secondary-button" @click="$emit('edit')"><WishIcon name="edit" :size="16" />Edit item</button><button class="text-button danger" @click="deleting ? $emit('remove') : deleting = true">{{ deleting ? 'Confirm removal' : 'Remove item' }}</button></div>
   </div>

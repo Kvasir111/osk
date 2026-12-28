@@ -2,3 +2,9 @@
 allowBuilds:
   esbuild: true
   '@tailwindcss/oxide': true
+# Patched versions of build-time tools whose parents still request vulnerable ones.
+# Remove each line once `pnpm why` shows the parent asking for a fixed version itself.
+overrides:
+  'tar@7': 8.2.0
+  'minimatch@10': 11.0.27
+  'glob@13': 14.0.9

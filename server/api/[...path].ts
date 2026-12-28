@@ -7,11 +7,12 @@ import { requireUser } from '../utils/database'
 import { adminDatabase, dbResult } from '../utils/database-core'
 import { searchProducts } from '../utils/product-search'
 import { refreshItem } from '../utils/refresh-prices'
-import { listSchema, productSchema, priceCheckSchema, publicUrl, wishDetailsSchema, transferSchema } from '../../shared/validation'
+import { listSchema, newListSchema, productSchema, priceCheckSchema, publicUrl, wishDetailsSchema, transferSchema } from '../../shared/validation'
 import { AVATAR_BUCKET, profileSchema, ownedAvatarPath } from '../../shared/profile'
 import { prepareAvatar, profileForUser } from '../utils/profiles'
 
 import { familyRequest } from '../utils/families'
+import { claimsRequest } from '../utils/claims'
 import { santaRequest } from '../utils/santa'
 import { priceTracking } from '../utils/price-tracking'
 import { itemHistory } from '../utils/history'
@@ -65,6 +66,7 @@ export default defineEventHandler(async event => {
       return {ok:true}
     }
     if (resource === 'research-config' && path.length === 1 && method === 'GET') return { ai_enabled: aiResearchEnabled() }
+    if (resource === 'claims' || (resource === 'items' && action === 'claim')) return await claimsRequest(event, path, db)
     if (resource === 'santa') return await santaRequest(event, path, db, user)
     if (resource === 'account-invitations') return await accountInvitationRequest(event, path, user)
     if (resource === 'families' || resource === 'family-join') return await familyRequest(event, path, db, user)
@@ -123,7 +125,7 @@ export default defineEventHandler(async event => {
         return { lists, memberships, user_id: user.id }
       }
       if (method === 'POST') {
-        const { client_id, ...input } = listSchema.extend({ client_id: uuid.optional() }).parse(await readJsonBody(event))
+        const { client_id, ...input } = newListSchema.extend({ client_id: uuid.optional() }).parse(await readJsonBody(event))
         return client_id ? createOfflineList(db, client_id, user.id, input) : dbResult(await db.from('wish_lists').insert({ ...input, owner_id: user.id }).select().single())
       }
     }

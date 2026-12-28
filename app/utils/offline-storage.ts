@@ -15,7 +15,7 @@ export type PendingAddition = {
   createdAt: string
   status: 'pending' | 'blocked'
   error?: string
-} & ({ kind: 'list'; product: Pick<WishList, 'name' | 'description' | 'occasion'> } | { kind: 'item'; listId: string; product: ProductDraft })
+} & ({ kind: 'list'; product: Pick<WishList, 'name' | 'description' | 'occasion' | 'managed_for'> } | { kind: 'item'; listId: string; product: ProductDraft })
 
 function database(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
