@@ -11,6 +11,8 @@ onBeforeUnmount(() => { if (previous instanceof HTMLElement) previous.focus() })
 // With a discardMessage, typed changes are only thrown away after a clear yes.
 function mayClose() { return !props.discardMessage || !changed.value || confirm(props.discardMessage) }
 function close() { if (mayClose()) emit('close') }
+// If a cancel can't be stopped, the close event follows and asks the question instead.
+function cancelled(event: Event) { if (event.cancelable) { event.preventDefault(); close() } }
 // Browsers may close a dialog on a repeated Escape without asking first.
 function closedByBrowser() { if (mayClose()) emit('close'); else dialog.value?.showModal() }
 // The dialog's own padding is not outside, and neither is a text selection dragged past its edge.
@@ -21,7 +23,7 @@ function outside(event: MouseEvent) {
 function release(event: MouseEvent) { if (pressedOutside.value && outside(event)) close(); pressedOutside.value = false }
 </script>
 <template>
-  <Teleport to="body"><dialog ref="dialog" class="wish-modal" :class="{ wide: props.wide }" :aria-labelledby="headingId" @cancel.self.prevent="close" @close.self="closedByBrowser" @input="changed = true" @change="changed = true" @mousedown="pressedOutside = outside($event)" @click="release">
+  <Teleport to="body"><dialog ref="dialog" class="wish-modal" :class="{ wide: props.wide }" :aria-labelledby="headingId" @cancel.self="cancelled" @close.self="closedByBrowser" @input="changed = true" @change="changed = true" @mousedown="pressedOutside = outside($event)" @click="release">
     <div class="modal-heading"><h2 :id="headingId">{{ title }}</h2><button type="button" class="icon-button" aria-label="Close dialog" @click="close"><WishIcon name="close" /></button></div>
     <slot />
   </dialog></Teleport>
