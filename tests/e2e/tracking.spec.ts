@@ -129,3 +129,20 @@ test('background price refresh acknowledges queued work without claiming prices 
  await page.getByRole('button',{name:'Select failed checks',exact:true}).click()
  await expect(page.getByRole('button',{name:/^Retry selected checks/})).toBeEnabled()
 })
+
+test('sold-out and unreadable stores keep their price without asking for a fix',async({page})=>{
+ const {items}=await setup(page)
+ const url='https://shop.example.com/product'
+ items[0]!.price_check_details={warnings:[],retailer_checks:[{retailer:'shop.example.com',url,note:'The store says this is out of stock.',reason:'out_of_stock'}] as any}
+ items[1]!.price_check_details={warnings:[],retailer_checks:[{retailer:'shop.example.com',url,note:'The store blocked automated access.',reason:'blocked'}] as any}
+ items[2]!.price_check_details={warnings:['General'],retailer_checks:[{retailer:'shop.example.com',url,note:'Shows another color.',reason:'identity'}] as any}
+ await page.goto('/tracking')
+ const rows=page.locator('.tracking-row')
+ await expect(page.getByRole('heading',{name:'Needs attention'})).toBeVisible()
+ await expect(rows.filter({hasText:'Tracked wish 3'})).toContainText('shop.example.com: Shows another color.')
+ await expect(rows.filter({hasText:'Tracked wish 1'})).toBeHidden()
+ await page.getByText('2 other wishes with no link to fix').click()
+ await expect(rows.filter({hasText:'Tracked wish 1'})).toContainText('Out of stock')
+ await expect(rows.filter({hasText:'Tracked wish 1'})).toContainText('$45')
+ await expect(rows.filter({hasText:'Tracked wish 2'})).toContainText('Update by hand')
+})

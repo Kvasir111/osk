@@ -5,6 +5,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ProductDraft,WishItem } from '../../shared/types'
 import { imageUrl,publicUrl } from '../../shared/validation'
 import { ProductPageError } from './product-page-errors'
+import { amazonListingUrl, amazonShortLink } from './amazon-links'
+
+const maxRedirects=4,maxBytes=4*1024*1024
 
 const blocked4=new BlockList()
 for(const [address,prefix] of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['127.0.0.0',8],['169.254.0.0',16],['172.16.0.0',12],['192.0.0.0',24],['192.0.2.0',24],['192.88.99.0',24],['192.168.0.0',16],['198.18.0.0',15],['198.51.100.0',24],['203.0.113.0',24],['224.0.0.0',4],['240.0.0.0',4]] as const)blocked4.addSubnet(address,prefix,'ipv4')
@@ -22,30 +25,48 @@ const safeLookup:LookupFunction=(hostname,options,callback)=>{
   }).catch(error=>callback(error,'',4))
 }
 export async function fetchProductPage(value:string,signal:AbortSignal,redirects=0,chain:string[]=[]):Promise<{html:string;url:string;redirect_chain?:string[]}> {
-  if(!publicUrl.safeParse(value).success||redirects>2)throw new ProductPageError('invalid')
+  if(!publicUrl.safeParse(value).success||redirects>maxRedirects)throw new ProductPageError('invalid')
   const url=new URL(value)
   if(url.port&&url.port!=='443')throw new ProductPageError('invalid')
   return new Promise((resolve,reject)=>{
     const req=request(url,{method:'GET',agent:false,lookup:safeLookup,signal,headers:{'User-Agent':'Osk/1.0 (product details and price checks)','Accept':'text/html,application/xhtml+xml','Accept-Encoding':'identity'}},response=>{
       if([301,302,303,307,308].includes(response.statusCode||0)&&response.headers.location){
         response.destroy()
-        void fetchProductPage(new URL(response.headers.location,url).href,signal,redirects+1,[...chain,url.href]).then(resolve,reject);return
+        const target=new URL(response.headers.location,url).href
+        // A share link's first hop already names the product; skip Amazon's extra app/landing hops.
+        void fetchProductPage(amazonShortLink(url.href)&&amazonListingUrl(target)||target,signal,redirects+1,[...chain,url.href]).then(resolve,reject);return
       }
       if(response.statusCode!==200||!/^(text\/html|application\/xhtml\+xml)(?:;|$)/i.test(response.headers['content-type']||'')||response.headers['content-encoding']){
         const status=response.statusCode
-        response.destroy();reject(new ProductPageError(status===401||status===403?'blocked':status===404||status===410?'unavailable':'response'));return
+        response.destroy();reject(new ProductPageError(status===401||status===403?'blocked':status===404||status===410?'unavailable':status===429||(status||0)>=500?'busy':'response'));return
       }
       const chunks:Buffer[]=[];let bytes=0
       response.on('data',(chunk:Buffer)=>{
-        const room=2*1024*1024-bytes
+        const room=maxBytes-bytes
         chunks.push(chunk.subarray(0,room));bytes+=Math.min(room,chunk.length)
-        if(bytes>=2*1024*1024){resolve({html:Buffer.concat(chunks).toString('utf8'),url:url.href,...(chain.length?{redirect_chain:[...chain,url.href]}:{})});response.destroy()}
+        if(bytes>=maxBytes){resolve({html:Buffer.concat(chunks).toString('utf8'),url:url.href,...(chain.length?{redirect_chain:[...chain,url.href]}:{})});response.destroy()}
       })
       response.on('end',()=>resolve({html:Buffer.concat(chunks).toString('utf8'),url:url.href,...(chain.length?{redirect_chain:[...chain,url.href]}:{})}))
       response.on('error',reject)
     })
     req.on('error',reject);req.end()
   })
+}
+// Read where an Amazon share link points without loading the (often blocked) product page.
+export async function fetchShareTarget(value:string,signal:AbortSignal):Promise<{html:string;url:string;redirect_chain?:string[]}> {
+  if(!amazonShortLink(value))throw new ProductPageError('invalid')
+  const location=await new Promise<string>((resolve,reject)=>{
+    const req=request(new URL(value),{method:'GET',agent:false,lookup:safeLookup,signal,headers:{'User-Agent':'Osk/1.0 (product details and price checks)','Accept':'text/html'}},response=>{
+      const status=response.statusCode||0,target=response.headers.location
+      response.destroy()
+      if([301,302,303,307,308].includes(status)&&target)resolve(target)
+      else reject(new ProductPageError(status===404||status===410?'unavailable':status===401||status===403?'blocked':'busy'))
+    })
+    req.on('error',reject);req.end()
+  })
+  const url=amazonListingUrl(new URL(location,value).href)
+  if(!url)throw new ProductPageError('redirected')
+  return {html:'',url,redirect_chain:[value,url]}
 }
 export function decode(value:string) {
   return value.replace(/&(?:amp|quot|apos|lt|gt|#\d+|#x[0-9a-f]+);/gi,entity=>{

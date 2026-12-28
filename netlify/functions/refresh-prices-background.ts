@@ -18,7 +18,7 @@ export default async (request: Request) => {
   await Promise.all(Array.from({length:Math.min(2,parsed.data.ids.length)},async()=>{for(;;){
     const id=parsed.data.ids[cursor++]
     if(!id)return
-    const status = await refreshItem(db, id, parsed.data.cutoff,parsed.data.actor_id)
+    const status = await refreshItem(db, id, parsed.data.cutoff,parsed.data.actor_id,true)
     // IDs and status only: no list content, secrets, or provider responses in logs.
     console.info('Price check', id, status)
   }}))

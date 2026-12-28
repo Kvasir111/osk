@@ -7,7 +7,7 @@ export function amazonProductId(value: string) {
   try {
     const url=new URL(value)
     if(url.protocol!=='https:' || !/^(?:www\.)?amazon\.com$/.test(url.hostname) || url.username || url.password || url.port)return null
-    return url.pathname.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})(?:\/|$)/i)?.[1]?.toUpperCase() || null
+    return url.pathname.match(/\/(?:dp|clp|gp\/product)\/([A-Z0-9]{10})(?:\/|$)/i)?.[1]?.toUpperCase() || null
   } catch {return null}
 }
 export function amazonProductNode(html: string, pageUrl: string, readAttributes: (tag:string)=>Attrs, decode: (value:string)=>string) {

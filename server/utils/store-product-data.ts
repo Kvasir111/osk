@@ -1,6 +1,6 @@
 // Parse publisher-owned JSON only. Never execute storefront JavaScript or fetch extra endpoints.
 type Node = Record<string, any>
-const array = (value: unknown): any[] => Array.isArray(value) ? value.slice(0, 100) : []
+const array = (value: unknown): any[] => Array.isArray(value) ? value.slice(0, 250) : []
 // Titan publishes a canonical Product URL and a variant Offer URL even for a
 // single Default Title item. Require independent publisher JSON to agree with
 // that exact offer; never infer the default on a configurable product.
@@ -30,6 +30,37 @@ export function titanDefaultOffer(html:string,pageUrl:string,node:Node|null,read
   }
   return null
 }
+// Shopify writes every option's ID, name and price into its own analytics object on each
+// product page. Combine it with matching structured-data offers for currency and stock;
+// if the two disagree about a price, publish neither.
+export function shopifyProductNode(html: string, pageUrl: string, meta: Map<string, string>, declared: Node[]): Node | null {
+  const page = new URL(pageUrl), handle = page.pathname.match(/\/products\/([^/]+)$/)?.[1]
+  if (!handle || !/\bShopify\b/.test(html)) return null
+  const source = html.match(/\bvar meta = (\{.*\});/)?.[1]
+  let data: Node
+  try { data = JSON.parse(source || '') } catch { return null }
+  const product = data?.product
+  if (!product || !Array.isArray(product.variants) || !product.variants.length || product.variants.length > 250) return null
+  if (product.handle ? product.handle !== decodeURIComponent(handle) : data.page?.pageType !== 'product') return null
+  const offers = new Map<string, Node>()
+  for (const offer of declared.flatMap(node => Array.isArray(node.offers) ? node.offers : node.offers ? [node.offers] : [])) {
+    try { const id = new URL(offer.url || offer['@id'], pageUrl).searchParams.get('variant'); if (id) offers.set(id, offer) } catch { /* Offers without a link add nothing here. */ }
+  }
+  const currency = meta.get('og:price:currency') || meta.get('product:price:currency') || html.match(/Shopify\.currency = \{"active":"([A-Z]{3})"/)?.[1]
+  const base = new URL(pageUrl); base.search = ''; base.hash = ''
+  const first = product.variants[0], suffix = first?.public_title ? ` - ${first.public_title}` : ''
+  const title = declared.length === 1 && typeof declared[0]!.name === 'string' ? declared[0]!.name
+    : typeof first?.name === 'string' ? suffix && first.name.endsWith(suffix) ? first.name.slice(0, -suffix.length) : first.name : meta.get('og:title')
+  const options = product.variants.flatMap((variant: Node) => {
+    if (!variant || !/^\d+$/.test(String(variant.id)) || !Number.isSafeInteger(variant.price)) return []
+    const url = new URL(base); url.searchParams.set('variant', String(variant.id))
+    const offer = offers.get(String(variant.id)) || {}, amount = variant.price > 0 ? (variant.price / 100).toFixed(2) : undefined
+    const agrees = offer.price === undefined || Number(offer.price) * 100 === variant.price || Math.round(Number(offer.price) * 100) === variant.price
+    return [{ '@type': 'Product', name: title, model: variant.public_title || '', sku: variant.sku, url: url.href, image: meta.get('og:image:secure_url') || meta.get('og:image'),
+      offers: { ...offer, '@type': 'Offer', url: url.href, price: agrees ? amount : undefined, priceSpecification: agrees ? offer.priceSpecification : undefined, priceCurrency: offer.priceCurrency || currency } }]
+  })
+  return options.length === product.variants.length ? { '@type': 'ProductGroup', name: title, url: base.href, hasVariant: options } : null
+}
 export function storeProductNodes(html: string, pageUrl: string, meta: Map<string, string>, readAttributes: (tag: string) => Record<string, string>) {
   const page = new URL(pageUrl), nodes: Node[] = []
   const base = new URL(pageUrl); base.search = ''; base.hash = ''
@@ -42,7 +73,7 @@ export function storeProductNodes(html: string, pageUrl: string, meta: Map<strin
       const configs = Object.values(data).flatMap(value => value && typeof value === 'object' ? [value['Magento_Swatches/js/swatch-renderer']?.jsonConfig] : []).filter(Boolean)
       for (const config of configs) {
         if (!config.index || !config.attributes || !config.optionPrices || !meta.get('og:title')) continue
-        const variants = Object.entries(config.index).slice(0, 100).flatMap(([id, selected]) => {
+        const variants = Object.entries(config.index).slice(0, 250).flatMap(([id, selected]) => {
           if (!selected || typeof selected !== 'object') return []
           const url = new URL(base), labels: Record<string, string> = {}
           for (const [attributeId, optionId] of Object.entries(selected)) {

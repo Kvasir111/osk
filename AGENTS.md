@@ -27,7 +27,7 @@
 
 - Keep the unconfigured local demo usable. Its prices are fictional and its data stays local; connecting a backend must not upload demo data.
 - Store USD amounts as integer cents. Manufacturer MSRP is the baseline; unknown MSRP stays unknown. A retailer's crossed-out price is not manufacturer MSRP.
-- Match exact products and variants. Preserve listing URLs and source evidence, seller identity, shipping qualifications, and discount conditions. Aim for two independent non-manufacturer retailers without inventing offers or substituting variants.
+- Match exact products and variants. The saved link and the store's remembered title identify a product, not the wish's editable name; a page naming a different option must still be rejected. Check stores independently and keep out-of-stock/blocked results distinct from fixable failures. Preserve listing URLs and source evidence, seller identity, shipping qualifications, and discount conditions. Aim for two independent non-manufacturer retailers without inventing offers or substituting variants.
 - Research produces a draft requiring explicit approval before item creation. Background completion must recheck permissions and preserve subsequent manual edits, custom pictures, and newer prices.
 - Price history records actual observations. Failed checks retain previous offers; manual offers do not become verified sale history. Image-only changes must not create price observations.
 - Preserve category artwork as the fallback for missing or failed product photos. Use the existing hardened metadata/image fetcher with public-address checks and bounded redirects, response sizes, and timeouts.

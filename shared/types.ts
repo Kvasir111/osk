@@ -54,17 +54,18 @@ export interface SearchResult {
   sources: { title: string; url: string }[]
   checked_at: string
   variants?: { label: string; url: string }[]
-  retailer_checks?: {
-    retailer: string
-    url: string | null
-    note: string
-  }[]
+  retailer_checks?: PriceCheckDetails['retailer_checks']
+  listings?: StoreListing[]
   warnings?: string[]
 }
 
+export type CheckReason = 'invalid' | 'no_links' | 'blocked' | 'busy' | 'unavailable' | 'response' | 'ambiguous' | 'metadata' | 'identity' | 'option' | 'redirected' | 'timeout' | 'connection' | 'out_of_stock' | 'unpriced' | 'unverified' | 'provider'
+// What a store called the product at a saved link when its price was last verified.
+export interface StoreListing { url: string; name: string }
 export interface PriceCheckDetails {
   warnings: string[]
-  retailer_checks: { retailer: string; url: string | null; note: string }[]
+  retailer_checks: { retailer: string; url: string | null; note: string; reason?: CheckReason }[]
+  listings?: StoreListing[]
 }
 export interface PriceObservation {
   id: string

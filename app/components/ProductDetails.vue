@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { WishItem } from '../../shared/types'
 import { money, savings } from '../../shared/pricing'
+import { healthLabels, trackingHealth } from '../../shared/tracking-health'
 const props = defineProps<{ item: WishItem; editable?: boolean; owned?: boolean; demo?: boolean; shareToken?: string }>()
 defineEmits<{ edit: []; remove: []; repair: []; status:['active'|'received'|'archived']; transfer:['move'|'copy'] }>()
 const {user,demo:localDemo}=useAccount()
 const online = useState('offline-online',()=>true)
 const sorted = computed(() => [...props.item.offers].sort((a, b) => a.price_cents - b.price_cents))
 const discount = computed(() => savings(props.item))
+const health = computed(() => trackingHealth(props.item))
 const deleting = ref(false)
 const historyOpen = ref(false)
 const targetOpen = ref(false)
@@ -29,7 +31,7 @@ const targetOpen = ref(false)
     <p v-if="discount" class="savings-note">{{ money(discount.cents) }} below the manufacturer’s list price.</p>
     <details v-if="!shareToken && (user || localDemo)" class="detail-disclosure" @toggle="targetOpen=($event.target as HTMLDetailsElement).open"><summary>Target price &amp; alerts</summary><LazyTargetPrice v-if="targetOpen" :item="item" /></details>
     <details class="detail-disclosure" @toggle="historyOpen=($event.target as HTMLDetailsElement).open"><summary>Price history</summary><LazyPriceHistory v-if="historyOpen" :item="item" :demo="demo" :share-token="shareToken" /></details>
-    <details class="detail-disclosure" :open="item.refresh_status==='failed'"><summary>Price check status<span v-if="item.refresh_status==='failed'" class="mini-badge">Needs attention</span></summary><PriceCheckStatus :item="item" :demo="demo" /><button v-if="editable && !demo && !item.pending_sync" class="secondary-button" @click="$emit('repair')">Fix price tracking</button></details>
+    <details class="detail-disclosure" :open="item.refresh_status==='failed'"><summary>Price check status<span v-if="item.refresh_status==='failed'" class="mini-badge">{{ ['out_of_stock','manual'].includes(health) ? healthLabels[health] : 'Needs attention' }}</span></summary><PriceCheckStatus :item="item" :demo="demo" /><button v-if="editable && !demo && !item.pending_sync" class="secondary-button" @click="$emit('repair')">Fix price tracking</button></details>
     <details v-if="editable" class="detail-disclosure"><summary>Manage wish</summary>
     <div v-if="editable" class="archive-actions"><template v-if="!item.status || item.status==='active'"><button v-if="owned" class="secondary-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('status','received')">Mark as received</button><button class="secondary-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('status','archived')">Archive wish</button></template><button v-else class="secondary-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('status','active')">Restore to wishlist</button><button class="text-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('transfer','move')">Move to another list</button><button class="text-button" :disabled="!demo && (!online || item.pending_sync)" @click="$emit('transfer','copy')">Copy to another list</button></div>
     </details>

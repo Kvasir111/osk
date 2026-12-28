@@ -17,7 +17,7 @@ export async function dispatchPriceCheck(db: SupabaseClient, id: string, actorId
   }
   if(process.env.NETLIFY || process.env.NODE_ENV==='production')throw new Error('Background URL is not configured')
   // Dev server is persistent; Netlify uses the durable background invocation.
-  void refreshItem(db,id,cutoff,actorId).catch(()=>console.warn('Local price check unavailable',{id}))
+  void refreshItem(db,id,cutoff,actorId,true).catch(()=>console.warn('Local price check unavailable',{id}))
 }
 export function usesBackgroundPrices(item:WishItem) {
   return !!(homeDepotEnabled() && homeDepotLink(item) || amazonEnabled() && amazonLink(item))

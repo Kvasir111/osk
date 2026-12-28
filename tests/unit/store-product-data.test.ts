@@ -23,7 +23,8 @@ describe('Publisher variant data',()=>{
   const conditional={...product,offers:[{...product.offers[0]!,validForMemberTier:'VIP'}]}
   expect(parseProductPage(html(conditional),url).product.offers).toEqual([])
   expect(parseProductPage(html({...product,offers:[{...product.offers[0]!,sku:'different'}]}),url).product.offers).toEqual([])
-  expect(()=>parseProductPage(html(),url,{name:product.name,variant:'Red',category:'Home',notes:'',offers:[],msrp_cents:null,msrp_source_url:null})).toThrow('variant')
+  // This store has a single option and never names it, so a saved color is noted, not contradicted.
+  expect(parseProductPage(html(),url,{name:product.name,variant:'Red',category:'Home',notes:'',offers:[],msrp_cents:null,msrp_source_url:null}).product.offers[0]).toMatchObject({price_cents:2497,shipping_note:expect.stringContaining('does not name your saved option')})
  })
  it('reads Shopify cents and exact option IDs without taking the lowest/default price or compare-at MSRP',()=>{
   const data={...shopify,compare_at_price:6000}

@@ -100,7 +100,7 @@ const date=(value:string|null)=>value?new Date(value).toLocaleString('en-US',{da
         <p v-if="message" class="success-message" role="status">{{ message }}</p>
         <p v-if="filtering && !visible.length" class="empty-inline">No wishes match. Try another search or status.</p>
         <component :is="group.key==='rest'?'details':'div'" v-for="group in groups" :key="group.key" :class="{'tracking-rest':group.key==='rest'}">
-          <summary v-if="group.key==='rest'">{{ group.items.length }} {{ group.items.length===1?'wish needs':'wishes need' }} nothing from you</summary>
+          <summary v-if="group.key==='rest'">{{ group.items.length }} other {{ group.items.length===1?'wish':'wishes' }} with no link to fix</summary>
           <h2 v-else-if="group.key==='attention'">{{ group.items.length?'Needs attention':store.items.value.length?'Everything looks good':'No wishes to track yet' }}</h2>
           <p v-if="group.key==='attention'" class="field-note">{{ group.items.length?'We couldn’t get a current price for these. Retry, or fix the link.':store.items.value.length?'No price checks need your help right now.':'Add a wish with a product link and its price will show up here.' }}</p>
           <div v-if="group.key!=='rest' && (failing || selectedIds.length)" class="bulk-actions"><button class="text-button" :disabled="demo || running || !store.online.value" @click="selectFailed">Select failed checks</button><button v-if="selectedIds.length" class="secondary-button" :disabled="running || demo || !store.online.value" @click="retry(selectedIds)">Retry selected checks ({{ selectedIds.length }})</button></div>

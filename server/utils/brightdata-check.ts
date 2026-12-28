@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-export class RetailCheckError extends Error {}
+import type { CheckReason } from '../../shared/types'
+export class RetailCheckError extends Error {
+  constructor(message: string, readonly reason: CheckReason = 'provider') { super(message) }
+}
 const api='https://api.brightdata.com/datasets/v3/'
 interface Options {
   label:string

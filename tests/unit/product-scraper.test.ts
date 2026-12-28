@@ -66,7 +66,9 @@ describe('Direct product-page metadata', () => {
     expect(parseProductPage(html({ ...red, url: base + '?sku=sh0021-red' }), red.url).product.offers[0]?.price_cents).toBe(1800)
     expect(parseProductPage(html({ ...node, url: url + '?sku=red' }), url + '?sku=Red').product.offers).toEqual([])
     expect(parseProductPage(html(group), base + '?sku=unpublished').product.offers).toEqual([])
-    expect(() => parseProductPage(html(group), base, { ...expected, name: group.name, variant: 'Red' })).toThrow('variant')
+    // A saved option selects its one exact match; an unknown option gets no price.
+    expect(parseProductPage(html(group), base, { ...expected, name: group.name, variant: 'Red' }).product.offers).toMatchObject([{ price_cents: 1800, url: base }])
+    expect(parseProductPage(html(group), base, { ...expected, name: group.name, variant: 'Green' }).product.offers).toEqual([])
   })
   it('preserves full rack configuration URLs and ignores unrelated or unsafe option links', async () => {
     const base = 'https://www.roguefitness.com/rogue-fm-6-twin-functional-trainer'

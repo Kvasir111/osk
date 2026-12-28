@@ -24,7 +24,7 @@ describe('Daily refresh behavior', () => {
     vi.stubEnv('OPENAI_API_KEY', 'test-only-existing-key')
     vi.mocked(scrapeProducts).mockResolvedValue({ products: [product], checked_at: 'now', sources: [], summary: '' } as any)
     expect(await refreshItem(db, 'id', 'cutoff')).toBe('ok')
-    expect(scrapeProducts).toHaveBeenCalledWith(expect.arrayContaining(['https://example.com/product']), product)
+    expect(scrapeProducts).toHaveBeenCalledWith(expect.arrayContaining(['https://example.com/product']), product, undefined, false)
     expect(searchProducts).not.toHaveBeenCalled()
   })
   it('retains previous prices when saved pages are blocked without falling back to AI', async () => {
