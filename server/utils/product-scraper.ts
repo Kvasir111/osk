@@ -78,7 +78,7 @@ function publisherJson(source: string): unknown {
   // eslint-disable-next-line no-control-regex
   return JSON.parse(source.replace(/^\s*(?:<!--|\/\*\s*<!\[CDATA\[\s*\*\/|<!\[CDATA\[)|(?:-->|\/\*\s*\]\]>\s*\*\/|\]\]>)\s*$/g, '').replace(/[\u0000-\u001f]+/g, ' ').replace(/;\s*$/, ''))
 }
-const soldOut = (value: unknown) => /outofstock|soldout|discontinued/i.test(text(value))
+const soldOut = (value: unknown) => /out ?of ?stock|sold ?out|discontinued|^oos$/i.test(text(value))
 const optionText = (node: Node) => [text(node.color), text(typeof node.size === 'string' ? node.size : node.size?.name), text(node.model)].filter(Boolean).join(' ')
 type PageResult = { product: ProductDraft; warnings: string[]; variants?: SearchResult['variants']; store_name: string; reason?: CheckReason }
 
@@ -176,7 +176,7 @@ export function parseProductPage(html: string, pageUrl: string, expected?: Expec
   const manufacturer = !!manufacturerUrl && new URL(manufacturerUrl).hostname === page.hostname && !marketplace
   const { cents, currency } = offerPrice(offer)
   const offerUrl = uniform || resolved ? null : link(offer?.url, pageUrl)
-  const availability = text(offer?.availability)
+  const availability = text(offer?.availability) || (list(node?.offers).length < 2 && !grouped ? text(meta.get('product:availability') || meta.get('og:availability')) : '')
   const condition = text(offer?.itemCondition)
   const validUntil = typeof offer?.priceValidUntil === 'string' ? Date.parse(offer.priceValidUntil) : NaN
   const conditional = offer && (offer.validForMemberTier || offer.eligibleQuantity || offer.eligibleTransactionVolume || /subscription|membership|subscribe/i.test(text(offer.name)) || list(offer.priceSpecification).some(spec => spec?.billingDuration || spec?.billingIncrement || spec?.validForMemberTier))
@@ -193,11 +193,13 @@ export function parseProductPage(html: string, pageUrl: string, expected?: Expec
   }
   let reason: CheckReason | undefined
   if (!priced.length) {
-    const everySoldOut = grouped && !page.search && options.length > 0 && options.every(child => list(child.offers).length > 0 && list(child.offers).every(entry => soldOut(entry?.availability)))
-    if (unavailable && (selectedVariant || uniform) || everySoldOut) { reason = 'out_of_stock'; warnings.unshift('The store says this is out of stock. Its last price was kept.') }
+    const everySoldOut = !page.search && (grouped ? options.length > 0 && options.every(child => list(child.offers).length > 0 && list(child.offers).every(entry => soldOut(entry?.availability)))
+      : offers.length > 1 && offers.every(entry => soldOut(entry.availability)))
+    if (unavailable && (selectedVariant || uniform) || everySoldOut) { reason = 'out_of_stock'; warnings.unshift(new ProductPageError('out_of_stock').message) }
+    else if (node?.notice === 'no_offer') { reason = 'no_offer'; warnings.unshift('Amazon has no main offer for this right now, only other sellers. Open the listing to compare them, or enter a price by hand.') }
     else {
       const published = list(node?.offers).length > 0 || options.length > 0 || meta.has('product:price:amount') || meta.has('og:price:amount')
-      reason = !published ? 'unpriced' : grouped || !selectedVariant || offers.length > 1 ? 'option' : 'unverified'
+      reason = !published && !amazon ? 'unpriced' : grouped || !selectedVariant || offers.length > 1 ? 'option' : 'unverified'
       warnings.push(reason === 'unpriced' ? 'This store’s page doesn’t include a price we can read. You can still save the product or enter a price manually.' : 'No exact, current one-time USD price could be verified from this page. You can still save the product or enter a price manually.')
     }
   }
@@ -250,7 +252,7 @@ export async function scrapeProducts(urls: string[], expected?: ExpectedProduct,
     if (expected && !sameListing(url, page.url) && !verifiedAmazonRedirect(url,page) && !movedListing(url, page.url, expected, page.html)) throw new ProductPageError('redirected')
     const result = parseProductPage(page.html, page.url, expected, url)
     findings.push({ url, result }); sources.push({ title: result.product.name, url: page.url })
-    if (!result.product.offers.length) checks.push({ retailer: new URL(url).hostname, url, note: result.warnings.join(' ').slice(0,600), reason: result.reason || 'unverified' })
+    if (!result.product.offers.length) checks.push({ retailer: new URL(url).hostname, url, note: (['out_of_stock', 'no_offer'].includes(result.reason || '') ? result.warnings[0]! : result.warnings.join(' ')).slice(0,600), reason: result.reason || 'unverified' })
   }
   // Stores are independent: one slow store cannot use up another's time. Links to the same
   // store take turns, a few at once when someone is waiting. Never crawl linked pages.
@@ -280,5 +282,5 @@ export async function scrapeProducts(urls: string[], expected?: ExpectedProduct,
     products, sources, checked_at: new Date().toISOString(), retailer_checks: checks,
     listings: findings.filter(finding => finding.result.product.offers.length).map(finding => ({ url: finding.url, name: finding.result.store_name })),
     ...(results[0]?.variants?.length ? { variants: results[0].variants } : {}),
-    warnings: [...new Set(results.flatMap(result => result.warnings).concat(checks.length ? ['Some saved listings could not be verified. Previous prices are kept when a check fails.'] : []))] }
+    warnings: [...new Set(results.flatMap(result => result.warnings).concat(checks.some(check => check.reason !== 'out_of_stock') ? ['Some saved listings could not be verified. Previous prices are kept when a check fails.'] : []))] }
 }

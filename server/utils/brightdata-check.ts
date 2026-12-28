@@ -55,7 +55,12 @@ export async function brightDataObservation(db:SupabaseClient,options:Options) {
         signal.addEventListener('abort',aborted,{once:true});if(signal.aborted)aborted()
       })
     }
-    const records=await request(`snapshot/${job.snapshot_id}?format=json`)
+    let records=await request(`snapshot/${job.snapshot_id}?format=json`)
+    // A finished job can take a little longer to become downloadable.
+    for(let tries=0;tries<6 && !Array.isArray(records) && /building|running|not ready/i.test(`${records?.status} ${records?.message}`);tries++) {
+      await new Promise(resolve=>setTimeout(resolve,5000))
+      records=await request(`snapshot/${job.snapshot_id}?format=json`)
+    }
     if(!Array.isArray(records)||records.length!==1)throw new RetailCheckError(`${options.label} did not return one exact product.`)
     // Validate before caching. Never turn an error record into verified history.
     options.validate(records[0])

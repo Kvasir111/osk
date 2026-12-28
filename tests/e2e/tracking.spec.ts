@@ -146,3 +146,16 @@ test('sold-out and unreadable stores keep their price without asking for a fix',
  await expect(rows.filter({hasText:'Tracked wish 1'})).toContainText('$45')
  await expect(rows.filter({hasText:'Tracked wish 2'})).toContainText('Update by hand')
 })
+
+test('retrying a sold-out wish says it is still out of stock, not that the check failed',async({page})=>{
+ const {items}=await setup(page)
+ items[0]!.price_check_details={warnings:[],retailer_checks:[{retailer:'shop.example.com',url:'https://shop.example.com/product',note:'Out of stock at this store right now. Ósk will keep checking for a price.',reason:'out_of_stock'}] as any}
+ await page.route(`**/api/items/${id(1)}/refresh`,route=>route.fulfill({json:{status:'failed',health:'out_of_stock',message:'Still out of stock. We’ll keep checking.'}}))
+ await page.goto('/tracking')
+ await page.getByText('1 other wish with no link to fix').click()
+ const row=page.locator('.tracking-row').filter({hasText:'Tracked wish 1'})
+ await row.getByRole('button',{name:'Retry check'}).click()
+ await expect(row.locator('.tracking-result')).toHaveText('Still out of stock. We’ll keep checking.')
+ await expect(row.locator('.tracking-result')).not.toHaveClass(/error-message/)
+ await expect(row).not.toContainText('failed')
+})

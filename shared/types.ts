@@ -59,7 +59,7 @@ export interface SearchResult {
   warnings?: string[]
 }
 
-export type CheckReason = 'invalid' | 'no_links' | 'blocked' | 'busy' | 'unavailable' | 'response' | 'ambiguous' | 'metadata' | 'identity' | 'option' | 'redirected' | 'timeout' | 'connection' | 'out_of_stock' | 'unpriced' | 'unverified' | 'provider'
+export type CheckReason = 'invalid' | 'no_links' | 'blocked' | 'busy' | 'unavailable' | 'response' | 'ambiguous' | 'metadata' | 'identity' | 'option' | 'redirected' | 'timeout' | 'connection' | 'out_of_stock' | 'replaced' | 'no_offer' | 'unpriced' | 'unverified' | 'provider'
 // What a store called the product at a saved link when its price was last verified.
 export interface StoreListing { url: string; name: string }
 export interface PriceCheckDetails {

@@ -28,6 +28,7 @@ import { stalledSearch } from '../../shared/search-progress'
 import { aiResearchEnabled } from '../utils/research-mode'
 import { scrapeProducts } from '../utils/product-scraper'
 import { priceEvidenceChanged } from '../../shared/wishes'
+import { checkResult } from '../../shared/tracking-health'
 import type { ProductDraft } from '../../shared/types'
 import { captureUrl } from '../../shared/capture'
 
@@ -283,7 +284,9 @@ export default defineEventHandler(async event => {
           return {status:'background'}
         }
         const status = await refreshItem(adminDatabase(), id, new Date(Date.now() - 5 * 60000).toISOString())
-        return { status }
+        if (status !== 'failed') return { status }
+        const checked = dbResult(await db.from('wish_items').select('refresh_status,price_check_details').eq('id', id).maybeSingle())
+        return { status, ...(checked ? checkResult(checked) : {}) }
       }
     }
     if (resource === 'searches') {

@@ -11,6 +11,8 @@ const messages = {
   metadata: 'No unambiguous product metadata was found. This store may need JavaScript; use a manual price or another store link.',
   identity: 'The page did not confirm the saved product name and variant. The store may now sell something else at this link. Check it in Edit item.',
   option: 'This link covers several options at different prices, and none matched the saved variant. Use Fix tracking to choose the exact one.',
+  out_of_stock: 'Out of stock at this store right now. Ósk will keep checking for a price.',
+  replaced: 'Amazon now shows a different product or option at this link. The saved one is probably sold out or no longer sold. Look for a new link, or keep the price by hand.',
   redirected: 'The saved link redirected to another listing or configuration. Review and update its URL in Edit item.',
   timeout: 'The store did not respond within the lookup time limit. Try again later or use another store link.',
   connection: 'The store could not be reached safely. Try again later or use another public HTTPS store link.',

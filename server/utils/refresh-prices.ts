@@ -47,7 +47,14 @@ async function checkStores(db: SupabaseClient, item: WishItem, background: boole
   const failures: NonNullable<SearchResult['retailer_checks']> = []
   const [others, ...answers] = await Promise.all([
     urls.length ? scrapeProducts(urls, item, undefined, background) : null,
-    ...providers.map(provider => provider.run().catch((error: unknown) => {
+    ...providers.map(provider => provider.run().catch(async (error: unknown) => {
+      // If the lookup service had no usable answer, the product page itself may.
+      if (provider.url === amazonUrl && !(error instanceof RetailCheckError && ['identity', 'option', 'out_of_stock', 'replaced'].includes(error.reason))) {
+        const direct = await scrapeProducts([amazonUrl], item, undefined, background).catch(() => null)
+        if (direct?.products[0]?.offers.length) return direct
+        const seen = direct?.retailer_checks?.[0]
+        if (seen && ['identity', 'option', 'out_of_stock', 'replaced', 'no_offer'].includes(seen.reason || '')) { failures.push({ ...seen, retailer: provider.retailer }); return null }
+      }
       const known = error instanceof RetailCheckError
       failures.push({ retailer: provider.retailer, url: provider.url, note: known ? error.message : productPageFailure(error), reason: known ? error.reason : productPageReason(error) })
       return null

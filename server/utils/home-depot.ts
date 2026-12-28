@@ -26,7 +26,7 @@ export function homeDepotOffer(record: any, url: string, item: WishItem, zipcode
   const variation = record.variation?.value || ''
   const name = `${record.manufacturer || ''} ${record.product_name}`
   if (id && String(record.product_id) === id && record.zipcode === zipcode && record.in_stock === false && record.discontinued !== true)
-    throw new HomeDepotCheckError('Home Depot says this is out of stock for your ZIP code. Its last price was kept.', 'out_of_stock')
+    throw new HomeDepotCheckError('Out of stock for your ZIP code right now. Ósk will keep checking for a price.', 'out_of_stock')
   if (!id || String(record.product_id) !== id || homeDepotId(record.url) !== id || record.zipcode !== zipcode
     || record.currency !== 'USD' || cents === null || record.add_to_cart !== false || record.discontinued === true
     || record.in_stock !== true || typeof record.product_name !== 'string'

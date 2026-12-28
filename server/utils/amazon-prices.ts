@@ -6,6 +6,7 @@ import { amazonListingUrl,amazonShortLink,verifiedAmazonRedirect } from './amazo
 import { fetchShareTarget } from './product-images'
 import { nameMatches,optionState } from './product-identity'
 import { priceCents } from './product-scraper'
+import { ProductPageError } from './product-page-errors'
 import { brightDataObservation,RetailCheckError } from './brightdata-check'
 
 export function amazonEnabled() {
@@ -33,12 +34,15 @@ export function amazonOffer(record:any,url:string,item:WishItem,zipcode:string,s
   const cents=priceCents(amount)
   const seller=record?.buybox_seller||record?.seller_name
   const variant=(Array.isArray(record?.variant_attributes)?record.variant_attributes:[]).map((value:any)=>String(value?.value||'')).join(' ')
+  if(record && asin && /^[A-Z0-9]{10}$/.test(record.asin||'') && record.asin!==asin)
+    throw new RetailCheckError(new ProductPageError('replaced').message,'replaced')
+  if(record?.asin===asin && (record.is_available===false || /^(?:currently unavailable|(?:temporarily )?out of stock)/i.test(String(record.availability||'').trim())))
+    throw new RetailCheckError(new ProductPageError('out_of_stock').message,'out_of_stock')
   if(!record || !asin || record.asin!==asin || amazonProductId(record.url)!==asin || record.zipcode!==zipcode || typeof record.title!=='string')
     throw new RetailCheckError('Amazon did not return details for this exact product. Previous prices were kept.','unverified')
   // The product ID already matches exactly, so the wish itself can have any related name.
   if(!nameMatches(item,savedUrl,`${record.brand||''} ${record.title}`) || optionState(item.variant,`${record.brand||''} ${record.title}`,variant)==='different')
     throw new RetailCheckError('Amazon shows a different product or option at this link. Check the saved name, color, and size in Edit item.','identity')
-  if(record.is_available===false)throw new RetailCheckError('Amazon says this is out of stock. Its last price was kept.','out_of_stock')
   if(record.is_available!==true || record.currency!=='USD' || cents===null
     || typeof seller!=='string' || !seller.trim() || /unknown|unverified|not specified/i.test(seller)
     || record.final_price_high!=null && priceCents(record.final_price_high)!==cents)

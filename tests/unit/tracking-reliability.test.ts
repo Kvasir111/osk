@@ -6,12 +6,18 @@ import { ProductPageError } from '../../server/utils/product-page-errors'
 import { amazonListingUrl, verifiedAmazonRedirect } from '../../server/utils/amazon-links'
 import { amazonOffer } from '../../server/utils/amazon-prices'
 import { refreshItem } from '../../server/utils/refresh-prices'
-import { trackingHealth, trackingReason, needsAttention } from '../../shared/tracking-health'
+import { checkResult, trackingHealth, trackingReason, needsAttention } from '../../shared/tracking-health'
+// Never reach a real store: background refreshes use the default page reader.
+const readPage = vi.hoisted(() => vi.fn())
+vi.mock('../../server/utils/product-images', async original => ({ ...await original<typeof import('../../server/utils/product-images')>(), fetchProductPage: readPage }))
 const base = 'https://shop.example.com/products/mug'
 const offer = (extra = {}) => ({ '@type': 'Offer', price: '19.99', priceCurrency: 'USD', availability: 'https://schema.org/InStock', ...extra })
 const product = (extra = {}) => ({ '@type': 'Product', name: 'Ceramic Mug', url: base, offers: offer(), ...extra })
 const page = (node: unknown, type = 'application/ld+json') => `<title>Ceramic Mug</title><script type="${type}">${typeof node === 'string' ? node : JSON.stringify(node)}</script>`
 const wish = (name: string, variant = '', extra = {}) => ({ name, variant, category: 'Home', notes: '', msrp_cents: null, msrp_source_url: null, offers: [], ...extra })
+const amazonPage = ({ price = '33.99', cart = price, priceAsin = 'B0DXTY4XW2', seller = '<a id="sellerProfileTriggerId" href="/gp/help/seller/at-a-glance.html?seller=S1&amp;asin=B0DXTY4XW2">Toy Shop</a>', currency = 'USD', stock = 'In Stock', title = 'Weighted dog mug', extra = '', box = true } = {}) => `<title>${title}</title><input id="ASIN" value="B0DXTY4XW2"><span id="productTitle">${title}</span><input id="currencyOfPreference" value="${currency}">
+<div id="corePrice_feature_div" data-csa-c-asin="${priceAsin}"><span class="a-price" data-a-size="xl" data-a-color="base"><span class="a-offscreen">$${price}</span></span></div>${cart ? `<input name="items[0.base][customerVisiblePrice][amount]" value="${cart}">` : ''}
+${box ? `<div id="desktop_qualifiedBuyBox" data-csa-c-asin="B0DXTY4XW2"><div id="availability">${stock}</div><div id="merchantInfoFeature_feature_div" data-csa-c-asin="B0DXTY4XW2">${seller}</div></div>` : `<div id="availability">${stock}</div>`}${extra}`
 const cents = (html: string, url = base, expected?: any) => parseProductPage(html, url, expected).product.offers[0]?.price_cents
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
@@ -145,13 +151,18 @@ describe('Independent store checks', () => {
   it('still checks other stores when the paid lookup is unavailable, and records why', async () => {
     vi.stubEnv('BRIGHTDATA_AMAZON_ENABLED', 'true'); vi.stubEnv('BRIGHTDATA_API_KEY', 'test-only'); vi.stubEnv('AMAZON_ZIPCODE', '55437')
     const amazon = 'https://www.amazon.com/dp/B0DXTY4XW2'
-    const item = { ...wish('Mug'), id: 'id', list_id: 'list', last_attempt_at: 'lease', offers: [{ retailer: 'Amazon', url: amazon, price_cents: 1 }, { retailer: 'Local', url: 'https://localhost.invalid/products/mug', price_cents: 2 }] }
+    const item = { ...wish('Mug'), id: 'id', list_id: 'list', last_attempt_at: 'lease', offers: [{ retailer: 'Amazon', url: amazon, price_cents: 1 }, { retailer: 'Local', url: 'https://local.example.com/products/mug', price_cents: 2 }] }
     const saved = vi.fn(), query: any = { eq: () => query, select: async () => ({ data: [{ id: 'id' }], error: null }) }
     const db = { rpc: vi.fn(async (name: string) => name === 'claim_price_check' ? { data: [item], error: null } : { data: null, error: null }), from: () => ({ update: (value: unknown) => { saved(value); return query } }) } as unknown as SupabaseClient
+    readPage.mockRejectedValue(new ProductPageError('blocked'))
     expect(await refreshItem(db, 'id', 'cutoff')).toBe('failed')
     const checks = saved.mock.calls[0]![0].price_check_details.retailer_checks
-    expect(checks).toEqual(expect.arrayContaining([expect.objectContaining({ retailer: 'Amazon', reason: 'provider', note: expect.stringContaining('allowance') }), expect.objectContaining({ retailer: 'localhost.invalid', reason: 'connection' })]))
+    expect(checks).toEqual(expect.arrayContaining([expect.objectContaining({ retailer: 'Amazon', reason: 'provider', note: expect.stringContaining('allowance') }), expect.objectContaining({ retailer: 'local.example.com', reason: 'blocked' })]))
     expect(saved.mock.calls[0]![0]).not.toHaveProperty('offers')
+    // The product page is the backup when the lookup service has no answer.
+    readPage.mockImplementation(async (url: string) => { if (!url.includes('amazon')) throw new ProductPageError('blocked'); return { html: amazonPage(), url } })
+    expect(await refreshItem(db, 'id', 'cutoff')).toBe('ok')
+    expect(saved.mock.calls[1]![0].offers).toMatchObject([{ url: amazon, price_cents: 3399 }])
   })
 })
 describe('Amazon answers', () => {
@@ -160,9 +171,38 @@ describe('Amazon answers', () => {
   const item = wish('Weighted puppy for Anna') as unknown as WishItem
   it('trusts the exact product ID for renamed wishes and explains sold-out and seller mismatches', () => {
     expect(amazonOffer(record, url, item, '55437').price_cents).toBe(4999)
-    expect(() => amazonOffer({ ...record, is_available: false, final_price: null }, url, item, '55437')).toThrow('out of stock')
+    expect(() => amazonOffer({ ...record, is_available: false, final_price: null }, url, item, '55437')).toThrow('Out of stock')
     expect(amazonOffer(record, url + '?smid=S1', item, '55437').price_cents).toBe(4999)
     expect(() => amazonOffer(record, url + '?smid=S2', item, '55437')).toThrow('particular Amazon seller')
+  })
+})
+describe('Ordinary Amazon pages', () => {
+  const url = 'https://www.amazon.com/dp/B0DXTY4XW2', read = (html: string) => parseProductPage(html, url)
+  it('reads the single buy box, including offers sold by Amazon itself', () => {
+    expect(read(amazonPage()).product).toMatchObject({ name: 'Weighted dog mug', offers: [{ price_cents: 3399, availability: 'in_stock', shipping_note: expect.stringContaining('Seller: Toy Shop') }] })
+    expect(read(amazonPage({ seller: '<span class="offer-display-feature-text-message">Amazon.com</span>' })).product.offers[0]?.shipping_note).toContain('Seller: Amazon.com')
+    expect(read(amazonPage({ stock: 'Only 3 left in stock - order soon.' })).product.offers).toHaveLength(1)
+  })
+  it('requires the displayed price, cart price, product ID, seller and currency to agree', () => {
+    for (const change of [{ cart: '29.99' }, { cart: '' }, { priceAsin: 'B0OTHER001' }, { seller: '' }, { currency: 'CAD' }, { extra: '<div id="snsAccordionRow_1"></div>' }, { title: 'Weighted dog mug (Renewed)' }, { stock: 'Usually ships in 2 months' }])
+      expect(read(amazonPage(change)).product.offers).toEqual([])
+    expect(parseProductPage(amazonPage(), url + '?smid=OTHER').product.offers).toEqual([])
+  })
+  it('explains sold-out, swapped, and other-seller-only listings', () => {
+    expect(read(amazonPage({ box: false, stock: 'Currently unavailable. We don’t know when this item will be back.' })).reason).toBe('out_of_stock')
+    expect(read(amazonPage({ box: false, stock: '', extra: '<div id="desktop_buybox">See All Buying Options</div>' })).reason).toBe('no_offer')
+    expect(() => parseProductPage(amazonPage(), 'https://www.amazon.com/dp/B0OTHER001')).toThrow('different product or option')
+  })
+})
+describe('Out-of-stock wording', () => {
+  it('says so plainly, without a generic failure alongside it', async () => {
+    const sold = await scrapeProducts([base], wish('Ceramic Mug'), vi.fn().mockResolvedValue({ html: page(product({ offers: [offer({ url: base + '?variant=1', availability: 'OutOfStock' }), offer({ url: base + '?variant=2', price: '25', availability: 'OutOfStock' })] })), url: base }))
+    expect(sold.retailer_checks).toMatchObject([{ reason: 'out_of_stock', note: 'Out of stock at this store right now. Ósk will keep checking for a price.' }])
+    expect(sold.warnings?.join()).not.toContain('could not be verified')
+    expect(parseProductPage('<meta property="product:availability" content="out of stock">' + page(product({ offers: { '@type': 'Offer', price: '19.99', priceCurrency: 'USD' } })), base).reason).toBe('out_of_stock')
+    const checked = (reason: any) => checkResult({ refresh_status: 'failed', price_check_details: { warnings: [], retailer_checks: [{ retailer: 'Shop', url: base, note: '', reason }] } })
+    expect(checked('out_of_stock')).toEqual({ health: 'out_of_stock', message: 'Still out of stock. We’ll keep checking.' })
+    expect(checked('identity').health).toBe('failed')
   })
 })
 describe('What needs a person', () => {
